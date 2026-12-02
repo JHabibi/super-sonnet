@@ -1,0 +1,5 @@
+{
+  "name": "super-saiyan-clawd",
+  "owner": { "name": "JHabibi" },
+  "plugins": [{ "name": "super-saiyan-clawd", "source": "./" }]
+}
