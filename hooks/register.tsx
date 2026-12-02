@@ -33,12 +33,16 @@ let hasPicked = false
 let watch: { cancel: () => void } | undefined
 
 // The effort picked for the next message, sent or not. The app hands the
-// session its picker's choice as the `effortLevel` of the session's own
-// settings layer. That setting has no word for `max`, which lives in the
-// session alone: a layer that named a level and now names none means max.
+// session its picker's choice as the `effortLevel` setting: read merged, and
+// from the session's own layer in case only that one carries it. The setting
+// has no word for `max`, which lives in the session alone: a setting that
+// named a level and now names none means max.
 async function sync($: EngineInterface): Promise<void> {
-  const layer: { effortLevel?: unknown } = await $.settings.read({ source: 'flag' })
-  let picked = asLevel(layer.effortLevel)
+  let picked = asLevel(await $.settings.read({ key: 'effortLevel' }))
+  if (!picked) {
+    const layer: { effortLevel?: unknown } = await $.settings.read({ source: 'flag' })
+    picked = asLevel(layer.effortLevel)
+  }
   if (picked) hasPicked = true
   else if (hasPicked) picked = 'max'
   if (!picked || picked === lastPicked) return
@@ -48,7 +52,7 @@ async function sync($: EngineInterface): Promise<void> {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    const fromEnv = asLevel(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL'))
+    const fromEnv = asLevel(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')) ?? asLevel(await $.env.get('CLAUDE_EFFORT'))
     if (fromEnv) await update($, level, () => fromEnv)
     await sync($).catch(() => {})
     watch?.cancel()
