@@ -16,13 +16,16 @@
 
 ## ⚡ Try it now
 
-In a Claude Code terminal session, type:
+Run this in your **terminal** (not in a chat):
 
-```
-/plugin install super-sonnet --marketplace JHabibi/super-sonnet
+```bash
+claude plugin install super-sonnet --marketplace JHabibi/super-sonnet
 ```
 
-Answer `y` to add the marketplace, pick a scope, then open the desktop app's Code tab. Clawd is standing on your message box.
+Then start a new session in the **Claude desktop app's Code tab**. Clawd is standing on your message box.
+
+> [!NOTE]
+> You install from the terminal, but Clawd lives in the **desktop app**. Typing `/plugin install` into a desktop chat only opens the plugin settings; it doesn't install anything. In a terminal session the mod shows just the effort's name, in colour.
 
 ## 🔥 The five forms
 
@@ -55,7 +58,7 @@ The sprite is built from Clawd's own animation frames, so between power-ups he s
 
 ## 🧠 Good to know
 
-- **Desktop app only.** The sprite draws in the Claude desktop app's Code tab. A terminal shows just the effort's name, in colour.
+- **Desktop app only.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab. A terminal session shows just the effort's name, in colour.
 - **See-through aura.** It floats over the last lines of the conversation.
 - **Polite.** The animation pauses when the window isn't focused, and holds still if you have reduced motion on.
 - **Max is a guess.** The app has no setting for Max, so the mod infers it. On a fresh load Clawd may only turn blue once you re-select Max or send a message.
