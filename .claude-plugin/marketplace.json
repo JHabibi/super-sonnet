@@ -1,5 +1,5 @@
 {
-  "name": "super-saiyan-clawd",
+  "name": "super-sonnet",
   "owner": { "name": "JHabibi" },
-  "plugins": [{ "name": "super-saiyan-clawd", "source": "./" }]
+  "plugins": [{ "name": "super-sonnet", "source": "./" }]
 }

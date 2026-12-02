@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 const CELL = {
-  plugin: 'super-saiyan-clawd',
+  plugin: 'super-sonnet',
   component: 'BesidePrompt',
   props: { maxColumns: 20, floatRows: 14, floatColumns: 120, isWorking: true, view: {} },
 } as const

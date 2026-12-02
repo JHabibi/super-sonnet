@@ -1,6 +1,6 @@
 {
-  "name": "super-saiyan-clawd",
-  "version": "1.0.0",
+  "name": "super-sonnet",
+  "version": "1.0.1",
   "description": "Clawd stands on the chat bar and powers up through Super Saiyan forms as the effort level rises",
   "types": "./types/index.d.ts",
   "license": "MIT"

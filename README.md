@@ -1,4 +1,4 @@
-# Super Saiyan Clawd
+# super-sonnet: Super Saiyan Clawd
 
 A mod for Claude Code's desktop app. Clawd stands on your chat bar and powers up as you raise the effort level.
 
@@ -17,7 +17,7 @@ The form follows the effort level you have selected, and fades smoothly from one
 In a Claude Code terminal session, type:
 
 ```
-/plugin install super-saiyan-clawd --marketplace JHabibi/super-sonnet
+/plugin install super-sonnet --marketplace JHabibi/super-sonnet
 ```
 
 Answer `y` to add the marketplace, then pick a scope. Open the desktop app's Code tab and Clawd is on the message box.

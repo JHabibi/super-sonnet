@@ -20,7 +20,7 @@ const ROWS = 12
 const CENTER = 12.5
 const STAND = 12
 
-const level = atom({ plugin: 'super-saiyan-clawd', key: 'level' } as const, 'low' as Level)
+const level = atom({ plugin: 'super-sonnet', key: 'level' } as const, 'low' as Level)
 
 function asLevel(v: unknown): Level | undefined {
   return typeof v === 'string' && (LEVELS as readonly string[]).includes(v) ? (v as Level) : undefined
