@@ -16,16 +16,26 @@
 
 ## ⚡ Try it now
 
-Run this in your **terminal** (not in a chat):
+Open **Claude Code in the Claude desktop app**, and paste this into any chat:
+
+```
+Install this mod for me by running:
+"$CLAUDE_CODE_EXECPATH" plugin install super-sonnet --marketplace JHabibi/super-sonnet
+```
+
+Claude runs the install for you. Start a new session and Clawd is standing on your message box.
+
+<details>
+<summary>Prefer a terminal?</summary>
 
 ```bash
 claude plugin install super-sonnet --marketplace JHabibi/super-sonnet
 ```
 
-Then start a new session in the **Claude desktop app's Code tab**. Clawd is standing on your message box.
+</details>
 
 > [!NOTE]
-> You install from the terminal, but Clawd lives in the **desktop app**. Typing `/plugin install` into a desktop chat only opens the plugin settings; it doesn't install anything. In a terminal session the mod shows just the effort's name, in colour.
+> Clawd lives in the **desktop app**. Typing `/plugin install` into a desktop chat only opens the plugin settings; it doesn't install anything. A Claude Code session in a terminal shows just the effort's name, in colour.
 
 ## 🔥 The five forms
 
