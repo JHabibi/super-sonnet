@@ -1,18 +1,20 @@
-# super-sonnet: Super Saiyan Clawd
+<p align="center">
+  <img src="media/banner.svg" alt="Super Sonnet: a Claude Code mod" width="100%" />
+</p>
 
-A mod for Claude Code's desktop app. Clawd stands on your chat bar and powers up as you raise the effort level.
+<h3 align="center">Clawd goes Super Saiyan as you raise the effort level.</h3>
 
-| Effort | What Clawd does |
-| --- | --- |
-| Low | Stands there, and now and then plays one of his usual animations |
-| Medium | A faint yellow glow with twinkling energy |
-| High | Gold hair and a flickering yellow aura |
-| Extra | The aura, plus crackling blue lightning |
-| Max | Blue hair, a blue aura and a lot of energy |
+<p align="center">
+  <img alt="Claude Code mod" src="https://img.shields.io/badge/Claude%20Code-mod-d97757?style=for-the-badge" />
+  <img alt="Power level: over 9000" src="https://img.shields.io/badge/power%20level-over%209000-ffc81a?style=for-the-badge" />
+  <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-39beff?style=for-the-badge" />
+</p>
 
-The form follows the effort level you have selected, and fades smoothly from one to the next. The only text is the effort's name at his feet.
+<p align="center">
+  <img src="media/demo.gif" alt="Picking High, Extra and Max in the effort menu, and Clawd transforming each time" width="720" />
+</p>
 
-## Install
+## ⚡ Try it now
 
 In a Claude Code terminal session, type:
 
@@ -20,25 +22,64 @@ In a Claude Code terminal session, type:
 /plugin install super-sonnet --marketplace JHabibi/super-sonnet
 ```
 
-Answer `y` to add the marketplace, then pick a scope. Open the desktop app's Code tab and Clawd is on the message box.
+Answer `y` to add the marketplace, pick a scope, then open the desktop app's Code tab. Clawd is standing on your message box.
 
-## Good to know
+## 🔥 The five forms
 
-- The sprite draws in the desktop app. A terminal shows only the effort's name, in colour.
-- The aura floats over the last lines of the conversation and is partly see-through.
-- The animation pauses while the window is not focused, and holds still under reduced motion.
-- Max effort is picked up by inference (the app has no setting for it), so on a fresh load Clawd may only turn blue once you send a message or re-select Max.
-- Size and position are constants at the top of `hooks/sprite.ts` and `hooks/register.tsx`.
+Clawd follows the effort level you have **selected**, before you even send a message, and fades smoothly from one form to the next.
 
-## Development
+<table>
+  <tr>
+    <td align="center"><img src="media/low.gif" width="150" alt="Low" /></td>
+    <td align="center"><img src="media/medium.gif" width="150" alt="Medium" /></td>
+    <td align="center"><img src="media/high.gif" width="150" alt="High" /></td>
+    <td align="center"><img src="media/extra.gif" width="150" alt="Extra" /></td>
+    <td align="center"><img src="media/max.gif" width="150" alt="Max" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>LOW</b><br /><sub>Having a nap.<br />Just regular Clawd.</sub></td>
+    <td align="center"><b>MEDIUM</b><br /><sub>A faint yellow glow<br />and twinkling energy.</sub></td>
+    <td align="center"><b>HIGH</b><br /><sub>Gold hair.<br />The famous yellow aura.</sub></td>
+    <td align="center"><b>EXTRA</b><br /><sub>The aura, plus crackling<br />blue lightning.</sub></td>
+    <td align="center"><b>MAX</b><br /><sub>Blue hair, blue aura,<br />way too much energy.</sub></td>
+  </tr>
+</table>
+
+## 🦀 It's the real Clawd
+
+The sprite is built from Clawd's own animation frames, so between power-ups he still does his usual things: opening his laptop, stretching, scuttling sideways, falling asleep.
+
+<p align="center">
+  <img src="media/levels.png" alt="All five forms side by side on the prompt bar" width="100%" />
+</p>
+
+## 🧠 Good to know
+
+- **Desktop app only.** The sprite draws in the Claude desktop app's Code tab. A terminal shows just the effort's name, in colour.
+- **See-through aura.** It floats over the last lines of the conversation.
+- **Polite.** The animation pauses when the window isn't focused, and holds still if you have reduced motion on.
+- **Max is a guess.** The app has no setting for Max, so the mod infers it. On a fresh load Clawd may only turn blue once you re-select Max or send a message.
+- **Tweakable.** Size and position are constants at the top of `hooks/sprite.ts` and `hooks/register.tsx`.
+
+## 🛠 Hacking on it
 
 ```
 claude plugin validate .
 claude plugin test .
 ```
 
-## Credits and licence
+| File | What it does |
+| --- | --- |
+| `hooks/register.tsx` | Reads the effort level and places Clawd beside the prompt |
+| `hooks/sprite.ts` | Draws Clawd, the hair, the aura, the sparks and the lightning |
+| `hooks/clawd-frames.ts` | Clawd's animation frames |
 
-The code is under the MIT licence (see `LICENSE`).
+## 📜 Credits and licence
 
-Clawd and his animation frames (`hooks/clawd-frames.ts`) are Anthropic's artwork, taken from the Claude desktop app; they are not covered by that licence. This is an unofficial fan mod, not affiliated with or endorsed by Anthropic, and the Super Saiyan look is a homage to Dragon Ball, which belongs to its own rights holders.
+The code is MIT licensed (see [`LICENSE`](LICENSE)).
+
+Clawd and his animation frames are Anthropic's artwork, taken from the Claude desktop app, and are not covered by that licence. This is an unofficial fan mod, not affiliated with or endorsed by Anthropic. The Super Saiyan look is a homage to Dragon Ball, which belongs to its own rights holders.
+
+<p align="center">
+  <img src="media/try-it.png" alt="Try it now: github.com/JHabibi/super-sonnet" width="720" />
+</p>
