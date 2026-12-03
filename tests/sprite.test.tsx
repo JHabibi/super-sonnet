@@ -36,19 +36,23 @@ test('a terminal gets the name alone', async ($, on) => {
   await ui.unmount()
 })
 
-test('In a cloud session Clawd is drawn in text, with hair from High up', async ($, on) => {
+test('In a cloud session the sprite is drawn by the hooks module, still', async ($, on) => {
   mock.env(on, { CLAUDE_CODE_REMOTE: 'true' })
   let held = { value: 'low', version: 0 }
   on('state.get', () => ({ value: held }))
 
+  const boxes: Record<string, number> = {}
   for (const level of LEVELS) {
     held = { value: level, version: held.version + 1 }
     const ui = await $.ui.mount({ ...CELL, surface: 'desktop' })
     expect(await ui.find({ type: 'Client', key: 'clawd' })).toBeUndefined()
-    const texts = await ui.findAll({ type: 'Text' })
-    expect(texts[0]?.text).toBe(level === 'xhigh' ? 'EXTRA' : level.toUpperCase())
-    // Half-block pixels make up Clawd's body.
-    expect(texts.some(t => /[▀▄]/.test(t.text ?? ''))).toBe(true)
+    const label = await ui.find({ type: 'Text' })
+    expect(label?.text).toBe(level === 'xhigh' ? 'EXTRA' : level.toUpperCase())
+    boxes[level] = (await ui.findAll({ type: 'Box' })).length
     await ui.unmount()
   }
+  // Clawd is there at Low, and each form from High up adds hair and an aura.
+  expect(boxes.low).toBeGreaterThan(20)
+  expect(boxes.high).toBeGreaterThan(boxes.low ?? 0)
+  expect(boxes.max).toBeGreaterThan(boxes.low ?? 0)
 })

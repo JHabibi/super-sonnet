@@ -32,7 +32,7 @@ claude plugin install super-sonnet --marketplace JHabibi/super-sonnet
 
 ## 🧠 Good to know
 
-- **Desktop app.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab. Cloud sessions can't run the animation, so there he's drawn in text: still, with spiky hair from High up and an aura at Extra and Max. A terminal session shows just the effort's name, in colour.
+- **Desktop app.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab. In a cloud session the app can't run the animation, so Clawd stands still there, in the current form. A terminal session shows just the effort's name, in colour.
 - **See-through aura.** It floats over the last lines of the conversation.
 - **Polite.** The animation pauses when the window isn't focused, and holds still if you have reduced motion on.
 - **Tweakable.** Size and position are constants at the top of `hooks/sprite.ts` and `hooks/register.tsx`.

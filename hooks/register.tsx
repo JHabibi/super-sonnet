@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Level } from '../types'
-import { clawdPixels, toRuns } from './text-clawd'
+import Sprite from './sprite'
 
 const LEVELS: readonly Level[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const LABEL: Record<Level, string> = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH', xhigh: 'EXTRA', max: 'MAX' }
@@ -44,45 +44,25 @@ async function drawsText($: EngineInterface): Promise<boolean> {
   return textOnly || isCloud
 }
 
-const HAIR: Partial<Record<Level, { color: string; rows: number }>> = {
-  high: { color: '#ffcf1f', rows: 2 },
-  xhigh: { color: '#ffcf1f', rows: 3 },
-  max: { color: '#31bcff', rows: 3 },
-}
-const AURA: Partial<Record<Level, string>> = { xhigh: '#ff9a00', max: '#25b4ff' }
-
-// Clawd as pixel rows for a level: spiky hair above his head, an aura beside him.
-function formPixels(now: Level): string[][] {
-  const body = clawdPixels().map(r => ['', ...r, ''])
-  const width = Math.max(...body.map(r => r.length))
-  const top = body[0] ?? []
-  const from = top.findIndex(c => c)
-  const to = top.length - 1 - [...top].reverse().findIndex(c => c)
-  const hair = HAIR[now]
-  const rows: string[][] = []
-  if (hair) {
-    const mid = Math.round((from + to) / 2)
-    const tips = [from + 1, mid, to - 1]
-    for (let i = 0; i < hair.rows; i++) {
-      const row = new Array<string>(width).fill('')
-      if (i === hair.rows - 1) for (let x = from; x <= to; x++) row[x] = hair.color
-      else if (i === hair.rows - 2) for (const t of tips) { row[t] = hair.color; if (t === mid) row[t - 1] = row[t + 1] = hair.color }
-      else row[mid] = hair.color
-      rows.push(row)
-    }
+// The sprite, drawn by the hooks module itself: the same boxes, on its
+// still frame. Used where the page runs no surface module.
+function stillSprite(e: unknown, $: EngineInterface, props: Parameters<typeof Sprite>[0]) {
+  const { Box, Text } = $.ui.resolve(e as never)
+  const wrap = (T: unknown) => (p: Record<string, unknown>) => {
+    const { children, ...rest } = p
+    const kids = children === undefined ? [] : Array.isArray(children) ? children : [children]
+    return h(T as never, rest as never, ...(kids as never[]))
   }
-  const aura = AURA[now]
-  for (const r of body) {
-    const row = [...r]
-    if (aura) {
-      const a = row.findIndex(c => c)
-      const b = row.length - 1 - [...row].reverse().findIndex(c => c)
-      if (a > 0) row[a - 1] = aura
-      if (b >= 0 && b < row.length - 1) row[b + 1] = aura
-    }
-    rows.push(row)
+  const surface = {
+    elements: { Box: wrap(Box), Text: wrap(Text) },
+    rows: props.rows,
+    state: 0,
+    isMotionReduced: true,
+    isWindowFocused: true,
+    every: () => ({ cancel() {} }),
+    setState: () => {},
   }
-  return rows
+  return Sprite(props, surface as never)
 }
 
 // The effort picked for the next message, sent or not. The app hands the
@@ -151,22 +131,23 @@ export const register: Register = on => {
 
     const rows = Math.min(ROWS, e.props.floatRows)
     if (rows < 3) return next(e)
-    const { Box, Client, Text } = $.ui.resolve(e)
+    const { Box, Client } = $.ui.resolve(e)
+
+    const props = {
+      level: now,
+      label,
+      ink: INK[now],
+      rows,
+      cols: COLS,
+      center: CENTER,
+      isWorking: e.props.isWorking,
+    }
 
     if (await drawsText($)) {
-      const lines = toRuns(formPixels(now))
-      const width = Math.max(label.length, ...lines.map(l => l.reduce((n, r) => n + r.text.length, 0)))
-      const height = lines.length + 1
-      if (height > e.props.floatRows) return <Text color={INK[now]}>{label}</Text>
       return (
         <Box width={0} height={1}>
-          <Box position="absolute" anchor="above" left={-(STAND + width / 2)} mono flexDirection="column" alignItems="center" width={width} height={height}>
-            <Text color={INK[now]} bold>{label}</Text>
-            {lines.map(runs => (
-              <Box flexDirection="row">
-                {runs.map(r => <Text color={r.color} backgroundColor={r.backgroundColor}>{r.text}</Text>)}
-              </Box>
-            ))}
+          <Box position="absolute" anchor="above" left={-(STAND + CENTER)} mono width={COLS} height={rows}>
+            {stillSprite(e, $, props)}
           </Box>
         </Box>
       )
