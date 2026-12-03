@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Level } from '../types'
-import Sprite from './sprite'
+import { clawdSvg } from './svg-clawd'
 
 const LEVELS: readonly Level[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const LABEL: Record<Level, string> = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH', xhigh: 'EXTRA', max: 'MAX' }
@@ -33,48 +33,16 @@ let lastPicked: Level | undefined
 let hasPicked = false
 let watch: { cancel: () => void } | undefined
 
-// A cloud session's page runs no surface module, so the animated sprite can't
-// load there: draw Clawd in text instead. Also set when the sprite fails to
-// load anywhere else.
-let textOnly = false
+// A cloud session's page runs no surface module, so the sprite can't load
+// there: Clawd is drawn as an animated SVG in the band above the prompt
+// instead, which the app plays itself. Also set when the sprite fails to load
+// anywhere else.
+let spriteFailed = false
 let isCloud: boolean | undefined
 
-async function drawsText($: EngineInterface): Promise<boolean> {
+async function drawsSvg($: EngineInterface): Promise<boolean> {
   isCloud ??= (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
-  return textOnly || isCloud
-}
-
-// The sprite, run by the hooks module itself where the page runs no surface
-// module (a cloud session's): the same code and boxes, its frames driven by
-// the engine's clock and sent as redraws, ten a second at most.
-const REDRAW_MS = 100
-let tick: (() => void) | undefined
-let ticking: { cancel: () => void } | undefined
-const hosted = {
-  elements: {} as Record<string, unknown>,
-  rows: 0,
-  state: undefined as number | undefined,
-  isMotionReduced: false,
-  isWindowFocused: true,
-  every: (_ms: number, fn: () => void) => {
-    tick = fn
-    return { cancel() {} }
-  },
-  setState: () => {},
-}
-
-function hostedSprite(e: unknown, $: EngineInterface, props: Parameters<typeof Sprite>[0]) {
-  const { Box, Text } = $.ui.resolve(e as never)
-  const wrap = (T: unknown) => (p: Record<string, unknown>) => {
-    const { children, ...rest } = p
-    const kids = children === undefined ? [] : Array.isArray(children) ? children : [children]
-    return h(T as never, rest as never, ...(kids as never[]))
-  }
-  hosted.elements = { Box: wrap(Box), Text: wrap(Text) }
-  hosted.rows = props.rows
-  hosted.setState = () => $.ui.invalidate('ui.render')
-  ticking ??= $.clock.every(REDRAW_MS, () => tick?.())
-  return Sprite(props, hosted as never)
+  return spriteFailed || isCloud
 }
 
 // The effort picked for the next message, sent or not. The app hands the
@@ -125,9 +93,25 @@ export const register: Register = on => {
   // The sprite failed on this surface: fall back to the text Clawd, which the
   // engine draws when it redraws the site.
   on('ui.fault', async ($, e, next) => {
-    if (!textOnly) $.ui.log(`super-sonnet: the animated sprite could not load (${e.reason}); drawing Clawd in text`)
-    textOnly = true
+    if (!spriteFailed) $.ui.log(`super-sonnet: the sprite could not load (${e.reason}); drawing Clawd above the prompt`)
+    spriteFailed = true
+    $.ui.invalidate('ui.render')
     return next(e)
+  })
+
+  // Where the sprite can't run, Clawd plays as one animated SVG above the
+  // prompt, built from the sprite's own frames for the current level.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.surface !== 'desktop' || !(await drawsSvg($))) return next(e)
+    const now = await read($, level)
+    const { Box, Svg } = $.ui.resolve(e)
+    if (!Svg) return next(e)
+    const art = clawdSvg(now, LABEL[now], INK[now], COLS, ROWS, CENTER)
+    return (
+      <Box flexDirection="row" justifyContent="flex-end">
+        <Svg source={art.svg} alt={`Clawd at ${LABEL[now]} effort`} width={art.width} height={art.height} />
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
@@ -145,25 +129,7 @@ export const register: Register = on => {
     if (rows < 3) return next(e)
     const { Box, Client } = $.ui.resolve(e)
 
-    const props = {
-      level: now,
-      label,
-      ink: INK[now],
-      rows,
-      cols: COLS,
-      center: CENTER,
-      isWorking: e.props.isWorking,
-    }
-
-    if (await drawsText($)) {
-      return (
-        <Box width={0} height={1}>
-          <Box position="absolute" anchor="above" left={-(STAND + CENTER)} mono width={COLS} height={rows}>
-            {hostedSprite(e, $, props)}
-          </Box>
-        </Box>
-      )
-    }
+    if (await drawsSvg($)) return next(e)
 
     return (
       <Box width={0} height={1}>
