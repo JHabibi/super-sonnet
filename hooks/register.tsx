@@ -44,25 +44,37 @@ async function drawsText($: EngineInterface): Promise<boolean> {
   return textOnly || isCloud
 }
 
-// The sprite, drawn by the hooks module itself: the same boxes, on its
-// still frame. Used where the page runs no surface module.
-function stillSprite(e: unknown, $: EngineInterface, props: Parameters<typeof Sprite>[0]) {
+// The sprite, run by the hooks module itself where the page runs no surface
+// module (a cloud session's): the same code and boxes, its frames driven by
+// the engine's clock and sent as redraws, ten a second at most.
+const REDRAW_MS = 100
+let tick: (() => void) | undefined
+let ticking: { cancel: () => void } | undefined
+const hosted = {
+  elements: {} as Record<string, unknown>,
+  rows: 0,
+  state: undefined as number | undefined,
+  isMotionReduced: false,
+  isWindowFocused: true,
+  every: (_ms: number, fn: () => void) => {
+    tick = fn
+    return { cancel() {} }
+  },
+  setState: () => {},
+}
+
+function hostedSprite(e: unknown, $: EngineInterface, props: Parameters<typeof Sprite>[0]) {
   const { Box, Text } = $.ui.resolve(e as never)
   const wrap = (T: unknown) => (p: Record<string, unknown>) => {
     const { children, ...rest } = p
     const kids = children === undefined ? [] : Array.isArray(children) ? children : [children]
     return h(T as never, rest as never, ...(kids as never[]))
   }
-  const surface = {
-    elements: { Box: wrap(Box), Text: wrap(Text) },
-    rows: props.rows,
-    state: 0,
-    isMotionReduced: true,
-    isWindowFocused: true,
-    every: () => ({ cancel() {} }),
-    setState: () => {},
-  }
-  return Sprite(props, surface as never)
+  hosted.elements = { Box: wrap(Box), Text: wrap(Text) }
+  hosted.rows = props.rows
+  hosted.setState = () => $.ui.invalidate('ui.render')
+  ticking ??= $.clock.every(REDRAW_MS, () => tick?.())
+  return Sprite(props, hosted as never)
 }
 
 // The effort picked for the next message, sent or not. The app hands the
@@ -147,7 +159,7 @@ export const register: Register = on => {
       return (
         <Box width={0} height={1}>
           <Box position="absolute" anchor="above" left={-(STAND + CENTER)} mono width={COLS} height={rows}>
-            {stillSprite(e, $, props)}
+            {hostedSprite(e, $, props)}
           </Box>
         </Box>
       )

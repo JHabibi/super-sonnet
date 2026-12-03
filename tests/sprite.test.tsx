@@ -36,8 +36,9 @@ test('a terminal gets the name alone', async ($, on) => {
   await ui.unmount()
 })
 
-test('In a cloud session the sprite is drawn by the hooks module, still', async ($, on) => {
+test('In a cloud session the sprite is drawn by the hooks module', async ($, on) => {
   mock.env(on, { CLAUDE_CODE_REMOTE: 'true' })
+  const clock = mock.clock(on)
   let held = { value: 'low', version: 0 }
   on('state.get', () => ({ value: held }))
 
@@ -55,4 +56,16 @@ test('In a cloud session the sprite is drawn by the hooks module, still', async 
   expect(boxes.low).toBeGreaterThan(20)
   expect(boxes.high).toBeGreaterThan(boxes.low ?? 0)
   expect(boxes.max).toBeGreaterThan(boxes.low ?? 0)
+})
+
+test('In a cloud session the hosted sprite animates', async ($, on) => {
+  mock.env(on, { CLAUDE_CODE_REMOTE: 'true' })
+  const clock = mock.clock(on)
+  on('state.get', () => ({ value: { value: 'max', version: 1 } }))
+  const ui = await $.ui.mount({ ...CELL, surface: 'desktop' })
+  const before = JSON.stringify(await ui.findAll({ type: 'Box' }))
+  await clock.advance(1000)
+  const after = JSON.stringify(await ui.findAll({ type: 'Box' }))
+  expect(after).not.toBe(before)
+  await ui.unmount()
 })
