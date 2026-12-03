@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const CELL = {
   plugin: 'super-sonnet',
@@ -34,4 +34,21 @@ test('a terminal gets the name alone', async ($, on) => {
 
   expect((await ui.find({ type: 'Text' }))?.text).toBe('HIGH')
   await ui.unmount()
+})
+
+test('In a cloud session Clawd is drawn in text, with hair from High up', async ($, on) => {
+  mock.env(on, { CLAUDE_CODE_REMOTE: 'true' })
+  let held = { value: 'low', version: 0 }
+  on('state.get', () => ({ value: held }))
+
+  for (const level of LEVELS) {
+    held = { value: level, version: held.version + 1 }
+    const ui = await $.ui.mount({ ...CELL, surface: 'desktop' })
+    expect(await ui.find({ type: 'Client', key: 'clawd' })).toBeUndefined()
+    const texts = await ui.findAll({ type: 'Text' })
+    expect(texts[0]?.text).toBe(level === 'xhigh' ? 'EXTRA' : level.toUpperCase())
+    // Half-block pixels make up Clawd's body.
+    expect(texts.some(t => /[▀▄]/.test(t.text ?? ''))).toBe(true)
+    await ui.unmount()
+  }
 })

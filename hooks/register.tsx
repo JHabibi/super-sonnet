@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Level } from '../types'
+import { clawdPixels, toRuns } from './text-clawd'
 
 const LEVELS: readonly Level[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const LABEL: Record<Level, string> = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH', xhigh: 'EXTRA', max: 'MAX' }
@@ -31,6 +32,58 @@ function asLevel(v: unknown): Level | undefined {
 let lastPicked: Level | undefined
 let hasPicked = false
 let watch: { cancel: () => void } | undefined
+
+// A cloud session's page runs no surface module, so the animated sprite can't
+// load there: draw Clawd in text instead. Also set when the sprite fails to
+// load anywhere else.
+let textOnly = false
+let isCloud: boolean | undefined
+
+async function drawsText($: EngineInterface): Promise<boolean> {
+  isCloud ??= (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
+  return textOnly || isCloud
+}
+
+const HAIR: Partial<Record<Level, { color: string; rows: number }>> = {
+  high: { color: '#ffcf1f', rows: 2 },
+  xhigh: { color: '#ffcf1f', rows: 3 },
+  max: { color: '#31bcff', rows: 3 },
+}
+const AURA: Partial<Record<Level, string>> = { xhigh: '#ff9a00', max: '#25b4ff' }
+
+// Clawd as pixel rows for a level: spiky hair above his head, an aura beside him.
+function formPixels(now: Level): string[][] {
+  const body = clawdPixels().map(r => ['', ...r, ''])
+  const width = Math.max(...body.map(r => r.length))
+  const top = body[0] ?? []
+  const from = top.findIndex(c => c)
+  const to = top.length - 1 - [...top].reverse().findIndex(c => c)
+  const hair = HAIR[now]
+  const rows: string[][] = []
+  if (hair) {
+    const mid = Math.round((from + to) / 2)
+    const tips = [from + 1, mid, to - 1]
+    for (let i = 0; i < hair.rows; i++) {
+      const row = new Array<string>(width).fill('')
+      if (i === hair.rows - 1) for (let x = from; x <= to; x++) row[x] = hair.color
+      else if (i === hair.rows - 2) for (const t of tips) { row[t] = hair.color; if (t === mid) row[t - 1] = row[t + 1] = hair.color }
+      else row[mid] = hair.color
+      rows.push(row)
+    }
+  }
+  const aura = AURA[now]
+  for (const r of body) {
+    const row = [...r]
+    if (aura) {
+      const a = row.findIndex(c => c)
+      const b = row.length - 1 - [...row].reverse().findIndex(c => c)
+      if (a > 0) row[a - 1] = aura
+      if (b >= 0 && b < row.length - 1) row[b + 1] = aura
+    }
+    rows.push(row)
+  }
+  return rows
+}
 
 // The effort picked for the next message, sent or not. The app hands the
 // session its picker's choice as the `effortLevel` setting: read merged, and
@@ -77,6 +130,14 @@ export const register: Register = on => {
     return yield* next(e)
   })
 
+  // The sprite failed on this surface: fall back to the text Clawd, which the
+  // engine draws when it redraws the site.
+  on('ui.fault', async ($, e, next) => {
+    if (!textOnly) $.ui.log(`super-sonnet: the animated sprite could not load (${e.reason}); drawing Clawd in text`)
+    textOnly = true
+    return next(e)
+  })
+
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     const now = await read($, level)
     const label = LABEL[now]
@@ -90,7 +151,26 @@ export const register: Register = on => {
 
     const rows = Math.min(ROWS, e.props.floatRows)
     if (rows < 3) return next(e)
-    const { Box, Client } = $.ui.resolve(e)
+    const { Box, Client, Text } = $.ui.resolve(e)
+
+    if (await drawsText($)) {
+      const lines = toRuns(formPixels(now))
+      const width = Math.max(label.length, ...lines.map(l => l.reduce((n, r) => n + r.text.length, 0)))
+      const height = lines.length + 1
+      if (height > e.props.floatRows) return <Text color={INK[now]}>{label}</Text>
+      return (
+        <Box width={0} height={1}>
+          <Box position="absolute" anchor="above" left={-(STAND + width / 2)} mono flexDirection="column" alignItems="center" width={width} height={height}>
+            <Text color={INK[now]} bold>{label}</Text>
+            {lines.map(runs => (
+              <Box flexDirection="row">
+                {runs.map(r => <Text color={r.color} backgroundColor={r.backgroundColor}>{r.text}</Text>)}
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      )
+    }
 
     return (
       <Box width={0} height={1}>
