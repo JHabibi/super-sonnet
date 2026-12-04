@@ -127,10 +127,10 @@ export function makeBuds(world: Container, at: number, cx: number, ground: numbe
     ;(slot.row ? back : front).addChild(g)
   }
 
-  function dust(x: number, y: number, n: number, color = 0x8a7f72) {
+  function dust(x: number, y: number, n: number, color = 0xb3a797) {
     for (let i = 0; i < n; i++) {
       const s = rand() < 0.5 ? -1 : 1
-      puffs.push({ x: x + s * rand() * 1.2, y: y - 0.2, vx: s * (2 + rand() * 4), vy: -(0.5 + rand() * 1.5), age: 0, life: 0.45 + rand() * 0.3, r: 0.35 + rand() * 0.4, color, add: false })
+      puffs.push({ x: x + s * rand() * 1.2, y: y - 0.2, vx: s * (2 + rand() * 4), vy: -(0.5 + rand() * 1.5), age: 0, life: 0.45 + rand() * 0.3, r: 0.25 + rand() * 0.3, color, add: false })
     }
   }
   function sparks(x: number, y: number, n: number, color: string, speed = 9) {
@@ -357,7 +357,7 @@ export function makeBuds(world: Container, at: number, cx: number, ground: numbe
       p.x += p.vx * dt
       p.y += p.vy * dt
       const k = p.age / p.life
-      const a = (1 - k) * (p.add ? 1 : 0.45)
+      const a = (1 - k) * (p.add ? 1 : 0.3)
       ;(p.add ? glowFx : fx).circle(p.x, p.y, p.r * (p.add ? 1 - k * 0.5 : 1 + k * 1.5)).fill({ color: p.color, alpha: a })
     }
 

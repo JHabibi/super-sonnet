@@ -49,7 +49,7 @@ const lvAt=(s,t)=>{let l=s[0][1];for(const [a,b] of s) if(t>=a) l=b;return l};
   await p.evaluate(()=>window.setupBuds(34));
   const video=mode==='budsvideo';
   const times=video?[]:process.argv.slice(3).map(Number);
-  const end=video?25:Math.max(...times);
+  const end=video?26:Math.max(...times);
   const {spawn}=require('child_process');
   const ff=video&&spawn('ffmpeg',['-y','-v','error','-f','image2pipe','-framerate','30','-i','-','-c:v','libx264','-pix_fmt','yuv420p','-crf','17','-preset','medium','-movflags','+faststart',process.argv[3]],{stdio:['pipe','inherit','inherit']});
   for(let i=0;i<=end*30;i++){const t=i/30;
