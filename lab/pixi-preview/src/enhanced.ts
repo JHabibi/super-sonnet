@@ -5,7 +5,7 @@ import { Application, BlurFilter, Container, Geometry, Graphics, Mesh, Shader, S
 import { AdvancedBloomFilter, GlowFilter, ShockwaveFilter } from 'pixi-filters'
 import { ANIMS, BOX, FRAMES, HEADS } from '../../../hooks/clawd-frames'
 
-type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
 
 // ---- helpers, as in sprite.ts -------------------------------------------------
 function hash(a: number, b = 0): number {
@@ -31,7 +31,7 @@ function mix(a: string, b: string, k: number): string {
 const rgb = (s: string) => [parseInt(s.slice(1, 3), 16) / 255, parseInt(s.slice(3, 5), 16) / 255, parseInt(s.slice(5, 7), 16) / 255]
 
 // ---- forms (identical values to sprite.ts) -------------------------------------
-type Flame = { outer: string; mid: string; core: string; glow: string; height: number; reach: number; speed: number }
+type Flame = { outer: string; mid: string; core: string; glow: string; height: number; reach: number; speed: number; sharp?: number }
 type Form = {
   flame?: Flame
   halo?: { color: string; strength: number }
@@ -45,6 +45,10 @@ type Form = {
   bolts: number
   bolt: string
   shake: number
+  tint?: string // washes Clawd's body toward this colour
+  beam?: string // a column of light rising out of the aura
+  quake?: string // dust and rock chips kicked up from the ground
+  pulse?: number // seconds between surges
 }
 const GOLD = { main: '#ffcf1f', shade: '#d98f00', light: '#fff6b8' }
 export const FORMS: Record<Level, Form> = {
@@ -53,8 +57,28 @@ export const FORMS: Record<Level, Form> = {
   high: { flame: { outer: '#ff9a00', mid: '#ffc81a', core: '#fff3ad', glow: '#ffcb3d', height: 21, reach: 10, speed: 1 }, hair: { ...GOLD, scale: 1 }, eye: '#0b4f4a', rim: '#fff2a6', twinkles: 0, twinkle: '', sparks: 12, spark: '#fff6c2', bolts: 0, bolt: '', shake: 0 },
   xhigh: { flame: { outer: '#ff9200', mid: '#ffc81a', core: '#fff7c4', glow: '#ffcb3d', height: 24, reach: 10.5, speed: 1.25 }, hair: { ...GOLD, scale: 1.22 }, eye: '#0b4f4a', rim: '#fff6c0', twinkles: 0, twinkle: '', sparks: 16, spark: '#fff6c2', bolts: 3, bolt: '#58b8ff', shake: 0.1 },
   max: { flame: { outer: '#1a55e8', mid: '#25b4ff', core: '#d9f7ff', glow: '#3d9dff', height: 28, reach: 11, speed: 1.6 }, hair: { main: '#31bcff', shade: '#0b6fd8', light: '#c9f3ff', scale: 1.15 }, eye: '#0a3f73', rim: '#bff1ff', twinkles: 5, twinkle: '#e8fbff', sparks: 24, spark: '#d6f6ff', bolts: 3, bolt: '#7fe0ff', shake: 0.18 },
+  // Kioken, for ultracode: the base form pushed past its limit. Dark hair, a
+  // crimson aura with sharp pink-white wisps that surges in beats, his body
+  // flushed red, a pink beam into the sky, and the ground cracking around him.
+  ultra: {
+    flame: { outer: '#c8102e', mid: '#ff3b66', core: '#ffc9da', glow: '#ff2448', height: 30, reach: 11, speed: 1.9, sharp: 1 },
+    hair: { main: '#2b0c12', shade: '#160509', light: '#ff6a88', scale: 1.05 },
+    eye: '#5c0a14',
+    rim: '#ff9fb4',
+    twinkles: 0,
+    twinkle: '',
+    sparks: 30,
+    spark: '#ffc2d2',
+    bolts: 0,
+    bolt: '',
+    shake: 0.22,
+    tint: '#e5263a',
+    beam: '#ff5c8a',
+    quake: '#ff6a3d',
+    pulse: 0.85,
+  },
 }
-const RANK: Record<Level, number> = { low: 0, medium: 1, high: 2, xhigh: 3, max: 4 }
+const RANK: Record<Level, number> = { low: 0, medium: 1, high: 2, xhigh: 3, max: 4, ultra: 5 }
 
 // ---- Clawd's frames --------------------------------------------------------------
 const CLAWD_INK = ['', '#d97757', '#be694d', '#141413', '#8b8b8b', '#d97757']
@@ -89,12 +113,13 @@ type Hair = { main: string; shade: string; light: string; scale: number }
 const CELL = 0.5
 
 // Clawd and his hair: the same pixels as the mod, onto a Graphics.
-function drawClawd(g: Graphics, frame: number, eye: string, rim: string | undefined, hair: Hair | undefined, left: number, ground: number, t: number) {
+function drawClawd(g: Graphics, frame: number, eye: string, rim: string | undefined, hair: Hair | undefined, left: number, ground: number, t: number, tint?: string, tintK = 0) {
   const put = (x: number, y: number, w: number, h: number, c: string) => { if (c) g.rect(x, y, w, h).fill(hex(c)) }
   const top = ground - BOX.height * CELL
   const ink = [...CLAWD_INK]
   ink[3] = eye
   if (rim) ink[5] = mix('#d97757', rim, 0.6)
+  if (tint && tintK > 0) for (const i of [1, 2, 5]) ink[i] = mix(ink[i]!, i === 2 ? mix(tint, '#5a0a10', 0.45) : tint, tintK)
   for (const [x, y, w, h, c] of rectsOf(frame)) put(left + x * CELL, top + y * CELL, w * CELL + 0.02, h * CELL + 0.02, ink[c] ?? '')
   const head = HEADS[frame]
   if (!hair || !head || hair.scale < 0.05) return
@@ -194,6 +219,21 @@ const starTex = () => canvasTex(128, 128, c => {
   c.fillStyle = g
   c.fillRect(-14, -14, 28, 28)
 })
+const beamTex = () => canvasTex(64, 512, c => {
+  // Bright in the middle, soft at the sides, fading out toward the top.
+  const img = c.createImageData(64, 512)
+  for (let y = 0; y < 512; y++) {
+    const v = Math.pow(y / 511, 0.7)
+    for (let x = 0; x < 64; x++) {
+      const d = Math.abs(x - 31.5) / 32
+      const a = Math.pow(Math.max(0, 1 - d), 2.4) * v
+      const i = (y * 64 + x) * 4
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255
+      img.data[i + 3] = Math.round(a * 255)
+    }
+  }
+  c.putImageData(img, 0, 0)
+})
 const raysTex = () => canvasTex(512, 512, c => {
   c.translate(256, 256)
   for (let i = 0; i < 18; i++) {
@@ -239,6 +279,7 @@ uniform float uCy;
 uniform float uGround;
 uniform float uSpeed;
 uniform float uFlash;
+uniform float uSharp;
 uniform vec3 uOuter;
 uniform vec3 uMid;
 uniform vec3 uCore;
@@ -279,6 +320,10 @@ void main() {
   float dist = length(vec2(wx, dy));
   // Tongues of flame that run up the edge.
   float tongue = fbm(vec2(a * 2.6, dist * 0.22 - t * 2.4));
+  // Kioken: thin, tall, pointed wisps that shoot straight up.
+  float wisp = fbm(vec2(a * 7.5, dist * 0.09 - t * 3.6));
+  wisp = pow(smoothstep(0.35, 0.8, wisp), 2.0) * 1.6 * smoothstep(1.3, 0.0, abs(a));
+  tongue = mix(tongue, 0.35 + wisp, uSharp);
   float r = radiusAt(a) * (0.9 + 0.4 * tongue);
   float ratio = dist / r;
   // Bright streaks rising through the body.
@@ -316,7 +361,7 @@ class Aura {
           uTime: { value: 0, type: 'f32' }, uK: { value: 0, type: 'f32' }, uUp: { value: 1, type: 'f32' },
           uRu: { value: 1, type: 'f32' }, uRs: { value: 1, type: 'f32' }, uRd: { value: 5.6, type: 'f32' },
           uCx: { value: 0, type: 'f32' }, uCy: { value: 0, type: 'f32' }, uGround: { value: 0, type: 'f32' },
-          uSpeed: { value: 1, type: 'f32' }, uFlash: { value: 0, type: 'f32' },
+          uSpeed: { value: 1, type: 'f32' }, uFlash: { value: 0, type: 'f32' }, uSharp: { value: 0, type: 'f32' },
           uOuter: { value: new Float32Array(3), type: 'vec3<f32>' }, uMid: { value: new Float32Array(3), type: 'vec3<f32>' },
           uCore: { value: new Float32Array(3), type: 'vec3<f32>' }, uGlow: { value: new Float32Array(3), type: 'vec3<f32>' },
           uSp: { value: new Float32Array(27), type: 'vec3<f32>', size: 9 },
@@ -352,6 +397,7 @@ class Aura {
     u.uGround = ground
     u.uSpeed = fl.speed
     u.uFlash = flash
+    u.uSharp = fl.sharp ?? 0
     ;(u.uOuter as Float32Array).set(rgb(fl.outer))
     ;(u.uMid as Float32Array).set(rgb(fl.mid))
     ;(u.uCore as Float32Array).set(rgb(fl.core))
@@ -459,10 +505,23 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
   flashG.blendMode = 'add'
   flashG.alpha = 0
   const fxBack = new Container()
-  fxBack.addChild(halo, rays, pool, aura.mesh, back.layer)
+  // Kioken extras: a red ambience, a beam of light, a lit crater, and rock chips.
+  const ambience = new Sprite(glowT)
+  ambience.anchor.set(0.5)
+  ambience.blendMode = 'add'
+  const beam = new Sprite(beamTex())
+  beam.anchor.set(0.5, 1)
+  beam.blendMode = 'add'
+  const crater = new Sprite(glowT)
+  crater.anchor.set(0.5)
+  crater.blendMode = 'add'
+  const chips = new Graphics()
+  type Chip = { x: number; y: number; vx: number; vy: number; r: number; vr: number; s: number; age: number; life: number }
+  let chipList: Chip[] = []
+  fxBack.addChild(ambience, halo, rays, pool, crater, beam, aura.mesh, back.layer)
   const fxFront = new Container()
   fxFront.addChild(front.layer, stars, boltGlow, boltCore)
-  world.addChild(fxBack, clawdBox, fxFront, flashG)
+  world.addChild(fxBack, chips, clawdBox, fxFront, flashG)
 
   const labelText = new Text({ text: '', style: { fontFamily: 'DejaVu Sans Mono, monospace', fontWeight: 'bold', fontSize: px * 2 * 0.8, fill: 0xffffff } })
   const labelGlow = new Text({ text: '', style: { fontFamily: 'DejaVu Sans Mono, monospace', fontWeight: 'bold', fontSize: px * 2 * 0.8, fill: 0xffffff } })
@@ -484,6 +543,7 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
   let emitFront = 0
   const FADE_S = 9 * 0.08
   let rnd = 1
+  let prevPh = 1
   const rand = () => hash(rnd++, 77)
 
   function burst(form: Form, x: number, y: number) {
@@ -525,7 +585,60 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
     flashG.alpha = flash * 0.9
     flashG.position.set(cx, ground - 6)
     flashG.width = flashG.height = 22 + since * 40
-    flashG.tint = hex(now.flame?.core || now.twinkle || '#ffffff')
+    flashG.tint = hex(now.tint ? now.flame!.glow : now.flame?.core || now.twinkle || '#ffffff')
+
+    // Kioken surges: the aura flares on a beat, then settles.
+    const kU = (now.pulse ? k : 0) + (was.pulse && k < 1 ? 1 - k : 0)
+    const pulseForm = now.pulse ? now : was.pulse ? was : undefined
+    let surge = 0
+    if (pulseForm && kU > 0.001) {
+      const per = pulseForm.pulse!
+      const ph = fract(t / per)
+      surge = Math.exp(-ph * 5) * kU
+      if (ph < prevPh && kU > 0.5) {
+        // Each surge kicks dust out along the ground and chips of rock upward.
+        for (let i = 0; i < 18; i++) {
+          const side = rand() < 0.5 ? -1 : 1
+          back.spawn({ x: cx + side * (2 + rand() * 4), y: ground - 0.3 - rand() * 0.8, vx: side * (10 + rand() * 16), vy: -(1 + rand() * 3), life: 0.7 + rand() * 0.6, size: 0.7 + rand() * 0.9, c0: pulseForm.quake!, c1: '#5a0a10', seed: rand(), drag: 2.2, rise: -2 })
+        }
+        for (let i = 0; i < 7; i++) {
+          chipList.push({ x: cx + (rand() * 2 - 1) * 9, y: ground - 0.2, vx: (rand() - 0.5) * 8, vy: -(10 + rand() * 14), r: rand() * 6, vr: (rand() - 0.5) * 14, s: 0.35 + rand() * 0.5, age: 0, life: 1.2 })
+        }
+      }
+      prevPh = ph
+    }
+    ambience.visible = beam.visible = crater.visible = kU > 0.001
+    if (pulseForm && kU > 0.001) {
+      ambience.tint = hex(pulseForm.flame!.glow)
+      ambience.position.set(cx, ground - 10)
+      ambience.width = W * 2.4
+      ambience.height = H * 2.2
+      ambience.alpha = kU * (0.2 + 0.18 * surge)
+      beam.tint = hex(pulseForm.beam!)
+      beam.position.set(cx, ground - 6)
+      beam.width = 6 * (1 + 0.6 * surge) * (0.92 + 0.08 * Math.sin(t * 31))
+      beam.height = ground + 4
+      beam.alpha = kU * (0.65 + 0.5 * surge)
+      crater.tint = hex(pulseForm.quake!)
+      crater.position.set(cx, ground)
+      crater.width = 36 * (1 + 0.15 * surge)
+      crater.height = 5
+      crater.alpha = kU * (0.55 + 0.45 * surge)
+    }
+    chips.clear()
+    chipList = chipList.filter(c => (c.age += dt) < c.life)
+    for (const c of chipList) {
+      c.vy += 38 * dt
+      c.x += c.vx * dt
+      c.y += c.vy * dt
+      c.r += c.vr * dt
+      if (c.y > ground) continue
+      const a = Math.min(1, (c.life - c.age) * 3)
+      const cs = Math.cos(c.r) * c.s
+      const sn = Math.sin(c.r) * c.s
+      chips.poly([c.x - cs + sn, c.y - sn - cs, c.x + cs + sn, c.y + sn - cs, c.x + cs - sn * 0.6, c.y + sn + cs * 0.6, c.x - cs - sn, c.y - sn + cs]).fill({ color: 0x3a1210, alpha: a })
+      chips.poly([c.x - cs + sn, c.y - sn - cs, c.x + cs + sn, c.y + sn - cs, c.x, c.y]).fill({ color: 0xff7a5a, alpha: a * 0.7 })
+    }
 
     // Halo and rays (medium).
     const haloK = (was.halo ? 1 - k : 0) + (now.halo ? k : 0)
@@ -568,8 +681,9 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
       const blend: Flame = flameA && flameB && k < 1
         ? { outer: mix(flameA.outer, flameB.outer, k), mid: mix(flameA.mid, flameB.mid, k), core: mix(flameA.core, flameB.core, k), glow: mix(flameA.glow, flameB.glow, k), height: flameA.height + (flameB.height - flameA.height) * k, reach: flameA.reach + (flameB.reach - flameA.reach) * k, speed: flameA.speed + (flameB.speed - flameA.speed) * k }
         : aFl
+      if (flameA && flameB && k < 1) blend.sharp = (flameA.sharp ?? 0) + ((flameB.sharp ?? 0) - (flameA.sharp ?? 0)) * k
       aura.mesh.visible = true
-      aura.set(blend, cx, ground, t * work, n, 0.55 + 0.45 * kk, kk, flash)
+      aura.set(blend, cx, ground, t * work, n, (0.55 + 0.45 * kk) * (1 + 0.14 * surge), kk, flash + 0.35 * surge)
     } else aura.mesh.visible = false
 
     // Embers: same counts and spread as the mod's sparks, as moving particles.
@@ -606,7 +720,7 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
     const lift = shake ? hash(n, 92) * shake : 0
     const squash = up ? 1 - 0.12 * Math.exp(-since * 9) * Math.cos(since * 22) : 1
     clawd.clear()
-    drawClawd(clawd, frameAt(n), mix(was.eye, now.eye, k), rim, hair, -15 * CELL, 0, t)
+    drawClawd(clawd, frameAt(n), mix(was.eye, now.eye, k), rim, hair, -15 * CELL, 0, t, pulseForm?.tint, kU * (0.48 + 0.34 * surge))
     clawd.position.set(cx + dx, ground - lift)
     clawd.scale.set(2 - squash, squash)
     const glowColor = flameB?.glow ?? flameA?.glow ?? haloForm?.color ?? '#ffffff'
@@ -702,7 +816,7 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
     }
     labelText.style.fill = hex(ink)
     labelGlow.style.fill = hex(ink)
-    labelGlow.alpha = RANK[level] >= 2 ? 0.5 + 0.15 * Math.sin(t * 6) : 0
+    labelGlow.alpha = RANK[level] >= 2 ? 0.5 + 0.15 * Math.sin(t * 6) + 0.4 * surge : 0
 
     app.render()
   }
