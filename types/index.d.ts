@@ -1,7 +1,7 @@
-export type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
 
 declare module 'claude-code' {
   interface PluginState {
-    'super-sonnet': { level: Level }
+    'super-sonnet': { level: Level; kioken: boolean }
   }
 }

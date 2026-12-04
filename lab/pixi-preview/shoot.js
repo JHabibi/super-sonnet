@@ -29,6 +29,11 @@ const lvAt=(s,t)=>{let l=s[0][1];for(const [a,b] of s) if(t>=a) l=b;return l};
     await p.evaluate(([t,l])=>window.frame(t,l,'kio'),[t,lvAt(KIO,t)]);
     if(times.some(x=>Math.abs(x-t)<0.5/30)) await p.screenshot({path:`kio_${t.toFixed(2)}.png`});
   }
+ } else if(mode==='kiosidevideo'){
+  const {spawn}=require('child_process');
+  const ff=spawn('ffmpeg',['-y','-v','error','-f','image2pipe','-framerate','30','-i','-','-c:v','libx264','-pix_fmt','yuv420p','-crf','17','-preset','medium','-movflags','+faststart',process.argv[3]],{stdio:['pipe','inherit','inherit']});
+  for(let i=0;i<19.5*30;i++){const t=i/30;await p.evaluate(([t,l])=>window.frame(t,l,'side'),[t,lvAt(KIO,t)]);ff.stdin.write(await p.screenshot({type:'png'}));}
+  ff.stdin.end(); await new Promise(r=>ff.on('close',r));
  } else if(mode==='kiovideo'){
   const {spawn}=require('child_process');
   const ff=spawn('ffmpeg',['-y','-v','error','-f','image2pipe','-framerate','30','-i','-','-c:v','libx264','-pix_fmt','yuv420p','-crf','17','-preset','medium','-movflags','+faststart',process.argv[3]],{stdio:['pipe','inherit','inherit']});

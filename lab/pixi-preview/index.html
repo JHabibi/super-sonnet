@@ -13,7 +13,7 @@ canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px #33312e}
 #solo{display:none;position:absolute;top:96px;left:0;right:0;justify-content:center}
 body[data-mode=solo] .panels,body[data-mode=kio] .panels{display:none}
 body[data-mode=kio] #solo{display:flex}
-body:not([data-mode=kio]) h1 .kio,body:not([data-mode=kio]) .levels .u{display:none}
+body:not([data-mode=kio]) h1 .kio,body[data-mode=solo] .levels .u{display:none}
 body[data-mode=kio] h1 .side,body[data-mode=kio] h1 .solo{display:none}
 body[data-mode=solo] #solo{display:flex}
 body[data-mode=solo] h1 .side{display:none}
@@ -22,7 +22,7 @@ body:not([data-mode]) h1 .solo{display:none}
 </style></head><body>
 <h1><span class="side">Super Sonnet: today's sprite vs. <span>Pixi.js</span></span><span class="solo">Pixi.js version, up close</span><span class="kio">Ultracode: <span>Kioken</span> form</span></h1>
 <div class="panels">
- <div class="panel"><div class="cap"><b>Now</b> · box rectangles, 12.5 fps</div><canvas id="orig"></canvas></div>
+ <div class="panel"><div class="cap"><b>The mod</b> · box rectangles, 12.5 fps</div><canvas id="orig"></canvas></div>
  <div class="panel"><div class="cap"><b>Pixi.js</b> · WebGL shader, bloom, particles, 30 fps</div><div id="enh"></div></div>
 </div>
 <div id="solo"></div>

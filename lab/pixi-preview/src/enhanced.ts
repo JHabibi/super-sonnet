@@ -3,7 +3,8 @@
 // when he powers up.
 import { Application, BlurFilter, Container, Geometry, Graphics, Mesh, Shader, Sprite, Text, Texture, Rectangle } from 'pixi.js'
 import { AdvancedBloomFilter, GlowFilter, ShockwaveFilter } from 'pixi-filters'
-import { ANIMS, BOX, FRAMES, HEADS } from '../../../hooks/clawd-frames'
+import { ANIMS, BOX, FRAMES } from '../../../hooks/clawd-frames'
+import { headOf } from '../../../hooks/sprite'
 
 type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
 
@@ -121,7 +122,7 @@ function drawClawd(g: Graphics, frame: number, eye: string, rim: string | undefi
   if (rim) ink[5] = mix('#d97757', rim, 0.6)
   if (tint && tintK > 0) for (const i of [1, 2, 5]) ink[i] = mix(ink[i]!, i === 2 ? mix(tint, '#5a0a10', 0.45) : tint, tintK)
   for (const [x, y, w, h, c] of rectsOf(frame)) put(left + x * CELL, top + y * CELL, w * CELL + 0.02, h * CELL + 0.02, ink[c] ?? '')
-  const head = HEADS[frame]
+  const head = headOf(frame)
   if (!hair || !head || hair.scale < 0.05) return
   const G = 0.25
   const x0 = left + head[0] * CELL
