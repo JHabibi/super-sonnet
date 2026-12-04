@@ -618,7 +618,7 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
       beam.tint = hex(pulseForm.beam!)
       beam.position.set(cx, ground - 6)
       beam.width = 6 * (1 + 0.6 * surge) * (0.92 + 0.08 * Math.sin(t * 31))
-      beam.height = ground + 4
+      beam.height = 20 // just past the tallest wisps, not up into the sky
       beam.alpha = kU * (0.65 + 0.5 * surge)
       crater.tint = hex(pulseForm.quake!)
       crater.position.set(cx, ground)

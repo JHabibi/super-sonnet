@@ -519,14 +519,15 @@ function drawKiokenBehind(put: Put, form: Form, k: number, cx: number, ground: n
   const half = 3 * (1 + 0.6 * surge) * (0.92 + 0.08 * Math.sin(t * 31))
   const col = 0.5
   const foot = ground - 6
+  const top = foot - 20 // just past the tallest wisps, not up into the sky
   for (let x = -half - col; x < half; x += col) {
     const d = Math.abs(x + col) / half
     if (d >= 1) continue
     const a = Math.pow(1 - d, 2.4) * (0.45 + 0.4 * surge) * k
     // Brightest at the flame, fading out toward the top in four steps.
     for (let j = 0; j < 4; j++) {
-      const y0 = (foot * j) / 4
-      const y1 = (foot * (j + 1)) / 4
+      const y0 = top + ((foot - top) * j) / 4
+      const y1 = top + ((foot - top) * (j + 1)) / 4
       put(cx + x, y0, col * 2, y1 - y0, alpha(form.beam, half2(a * (0.3 + 0.7 * ((j + 1) / 4)))))
     }
   }
