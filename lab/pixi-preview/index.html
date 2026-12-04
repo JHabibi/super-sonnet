@@ -19,13 +19,23 @@ body[data-mode=solo] #solo{display:flex}
 body[data-mode=solo] h1 .side{display:none}
 body[data-mode=side] h1 .solo{display:none}
 body:not([data-mode]) h1 .solo{display:none}
+#budsbox{display:none;position:absolute;top:104px;left:0;right:0;justify-content:center}
+body[data-mode=buds] #budsbox{display:flex}
+body[data-mode=buds] .panels{display:none}
+body[data-mode=buds] h1 .side,body[data-mode=buds] h1 .solo{display:none}
+body:not([data-mode=buds]) h1 .bud{display:none}
+#buds{position:relative}
+#hud{position:absolute;top:22px;left:28px;font:bold 26px "DejaVu Sans Mono",monospace;color:#d97757}
+#log{position:absolute;top:62px;left:28px;font:20px "DejaVu Sans Mono",monospace;color:#8f8d85;line-height:1.5}
+#log .spawn b{color:#e8e6dc}#log .finish b{color:#7fd49a}
 </style></head><body>
-<h1><span class="side">Super Sonnet: today's sprite vs. <span>Pixi.js</span></span><span class="solo">Pixi.js version, up close</span><span class="kio">Ultracode: <span>Kioken</span> form</span></h1>
+<h1><span class="side">Super Sonnet: today's sprite vs. <span>Pixi.js</span></span><span class="solo">Pixi.js version, up close</span><span class="kio">Ultracode: <span>Kioken</span> form</span><span class="bud">Subagents <span>bud off</span> Clawd and come home</span></h1>
 <div class="panels">
  <div class="panel"><div class="cap"><b>The mod</b> · box rectangles, 12.5 fps</div><canvas id="orig"></canvas></div>
  <div class="panel"><div class="cap"><b>Pixi.js</b> · WebGL shader, bloom, particles, 30 fps</div><div id="enh"></div></div>
 </div>
 <div id="solo"></div>
+<div id="budsbox"><div id="buds"><div id="hud"></div><div id="log"></div></div></div>
 <div class="levels">
  <div data-level="low" style="--c:#8c8c8c">LOW</div><div data-level="medium" style="--c:#e9cf7a">MEDIUM</div><div data-level="high" style="--c:#ffc81a">HIGH</div><div data-level="xhigh" style="--c:#ffc81a">EXTRA</div><div data-level="max" style="--c:#39beff">MAX</div><div data-level="ultra" class="u" style="--c:#ff3355">ULTRA</div>
 </div>

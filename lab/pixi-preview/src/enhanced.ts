@@ -451,7 +451,17 @@ class Particles {
 }
 
 // ---- the scene ---------------------------------------------------------------------
-export type Enhanced = { app: Application; render: (t: number, level: Level, label: string, ink: string) => void }
+export type Enhanced = {
+  app: Application
+  render: (t: number, level: Level, label: string, ink: string) => void
+  // For lab/pixi-preview/src/buds.ts: the world to draw into, the layer just
+  // above Clawd, his feet, and a pose it may nudge him with.
+  world: Container
+  above: () => number
+  cx: number
+  ground: number
+  pose: { dx: number; sx: number; sy: number }
+}
 
 export async function makeEnhanced(cols: number, rows: number, center: number, px: number, bg: string): Promise<Enhanced> {
   const app = new Application()
@@ -536,6 +546,7 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
   root.filters = []
   labelGlow.filters = [new BlurFilter({ strength: px * 0.5, quality: 4 })]
 
+  const pose = { dx: 0, sx: 1, sy: 1 }
   let from: Level = 'low'
   let level: Level = 'low'
   let changedAt = -100
@@ -722,8 +733,8 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
     const squash = up ? 1 - 0.12 * Math.exp(-since * 9) * Math.cos(since * 22) : 1
     clawd.clear()
     drawClawd(clawd, frameAt(n), mix(was.eye, now.eye, k), rim, hair, -15 * CELL, 0, t, pulseForm?.tint, kU * (0.48 + 0.34 * surge))
-    clawd.position.set(cx + dx, ground - lift)
-    clawd.scale.set(2 - squash, squash)
+    clawd.position.set(cx + dx + pose.dx, ground - lift)
+    clawd.scale.set((2 - squash) * pose.sx, squash * pose.sy)
     const glowColor = flameB?.glow ?? flameA?.glow ?? haloForm?.color ?? '#ffffff'
     const glowK = (was.flame ? 1 - k : was.halo ? (1 - k) * 0.5 : 0) + (now.flame ? k : now.halo ? k * 0.5 : 0)
     glow.color = hex(glowColor)
@@ -821,5 +832,5 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
 
     app.render()
   }
-  return { app, render }
+  return { app, render, world, above: () => world.getChildIndex(clawdBox) + 1, cx, ground, pose }
 }

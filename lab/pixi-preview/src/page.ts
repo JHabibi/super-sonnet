@@ -37,3 +37,35 @@ const OFFSET = 60 // ticks, so Clawd's Laptop loop starts early in the video
   }
   return true
 }
+
+// Subagents budding off Clawd: a wider box so the little ones have room on his left.
+import { makeBuds } from './buds'
+type Cue = [number, 'spawn' | 'finish', string, string]
+;(window as any).setupBuds = async (px: number) => {
+  const cols = 40, center = 29.5
+  const enh = await makeEnhanced(cols, ROWS, center, px, BG)
+  document.getElementById('buds')!.appendChild(enh.app.canvas)
+  const buds = makeBuds(enh.world, enh.above(), enh.cx, enh.ground)
+  const hud = document.getElementById('hud')!
+  const log = document.getElementById('log')!
+  let fired = 0
+  const lines: string[] = []
+  ;(window as any).budsFrame = (t: number, level: string, cues: Cue[]) => {
+    document.body.dataset.mode = 'buds'
+    for (const el of document.querySelectorAll('[data-level]')) (el as HTMLElement).classList.toggle('on', (el as HTMLElement).dataset.level === level)
+    while (fired < cues.length && cues[fired]![0] <= t) {
+      const [, kind, id, what] = cues[fired++]!
+      if (kind === 'spawn') buds.spawn(id)
+      else buds.finish(id)
+      lines.push(`<div class="${kind}">${kind === 'spawn' ? 'SubagentStart' : 'SubagentStop'} <b>${what}</b></div>`)
+      if (lines.length > 4) lines.shift()
+      log.innerHTML = lines.join('')
+    }
+    buds.step(t, level as any)
+    Object.assign(enh.pose, buds.pose)
+    const n = buds.running()
+    hud.textContent = `${n} subagent${n === 1 ? '' : 's'} running`
+    enh.render(t + OFFSET * 0.08, level as any, LABEL[level]!, INK[level]!)
+  }
+  return true
+}
