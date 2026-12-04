@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1920px;height:1080px;background:#141413;color:#e8e6dc;font-family:"DejaVu Sans",sans-serif;overflow:hidden}
+h1{position:absolute;top:34px;left:0;right:0;text-align:center;margin:0;font-size:34px;font-weight:600;letter-spacing:.3px}
+h1 span{color:#d97757}
+.panels{position:absolute;top:112px;left:0;right:0;display:flex;justify-content:center;gap:64px}
+.panel{display:flex;flex-direction:column;align-items:center}
+.panel .cap{font-size:24px;color:#a8a69c;margin-bottom:14px}
+.panel .cap b{color:#e8e6dc}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px #33312e}
+.levels{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:center;gap:14px;font:bold 22px "DejaVu Sans Mono",monospace}
+.levels div{padding:6px 18px;border-radius:999px;color:#5e5d59;border:1px solid #2e2d2a}
+.levels div.on{color:#141413;background:var(--c);border-color:var(--c)}
+#solo{display:none;position:absolute;top:96px;left:0;right:0;justify-content:center}
+body[data-mode=solo] .panels{display:none}
+body[data-mode=solo] #solo{display:flex}
+body[data-mode=solo] h1 .side{display:none}
+body[data-mode=side] h1 .solo{display:none}
+body:not([data-mode]) h1 .solo{display:none}
+</style></head><body>
+<h1><span class="side">Super Sonnet: today's sprite vs. <span>Pixi.js</span></span><span class="solo">Pixi.js version, up close</span></h1>
+<div class="panels">
+ <div class="panel"><div class="cap"><b>Now</b> · box rectangles, 12.5 fps</div><canvas id="orig"></canvas></div>
+ <div class="panel"><div class="cap"><b>Pixi.js</b> · WebGL shader, bloom, particles, 30 fps</div><div id="enh"></div></div>
+</div>
+<div id="solo"></div>
+<div class="levels">
+ <div data-level="low" style="--c:#8c8c8c">LOW</div><div data-level="medium" style="--c:#e9cf7a">MEDIUM</div><div data-level="high" style="--c:#ffc81a">HIGH</div><div data-level="xhigh" style="--c:#ffc81a">EXTRA</div><div data-level="max" style="--c:#39beff">MAX</div>
+</div>
+<script src="page.js"></script></body></html>
