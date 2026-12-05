@@ -4,6 +4,7 @@
   "description": "Pixi.js remake of Clawd's effort forms, rendered to a comparison video. Not part of the mod.",
   "scripts": {
     "build": "esbuild src/page.ts --bundle --format=iife --outfile=page.js",
+    "grid": "esbuild src/grid.ts --bundle --format=iife --outfile=grid.js && node shoot-grid.js all-forms.mp4 20",
     "video": "npm run build && node shoot.js video pixi-preview.mp4"
   },
   "dependencies": { "pixi.js": "8.23.0", "pixi-filters": "6.1.5" },
