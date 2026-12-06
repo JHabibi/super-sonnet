@@ -7,13 +7,13 @@ import { ANIMS, BOX, FRAMES, HEADS } from './clawd-frames'
 // hair that follow the effort level. Everything is drawn from translucent rectangles
 // measured in fractions of a character cell, so it stays crisp at any zoom.
 
-type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
+export type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
 type Props = { level: Level; label: string; ink: string; rows: number; cols: number; center: number; isWorking: boolean; agents?: string[] }
 // `sub` counts half frames: Clawd and his aura move every other one, the buds
 // on every one, so they glide.
-type Rec = { from: Level; level: Level; isWorking: boolean; changedAt: number; n: number; sub: number; buds: Buds; strip: number }
+export type Rec = { from: Level; level: Level; isWorking: boolean; changedAt: number; n: number; sub: number; buds: Buds; strip: number }
 
-const TICK = 80 // ms per frame
+export const TICK = 80 // ms per frame
 const DT = TICK / 1000
 const HALF = TICK / 2 // ms per half frame, while buds are out
 // The most boxes one drawing holds: a surface module's tree is cut off at
@@ -67,7 +67,7 @@ type Flame = {
   speed: number
   sharp?: boolean // thin, tall wisps that shoot straight up
 }
-type Form = {
+export type Form = {
   flame?: Flame
   halo?: { color: string; strength: number }
   hair?: { main: string; shade: string; light: string; scale: number }
@@ -87,7 +87,7 @@ type Form = {
 }
 
 const GOLD = { main: '#ffcf1f', shade: '#d98f00', light: '#fff6b8' }
-const FORMS: Record<Level, Form> = {
+export const FORMS: Record<Level, Form> = {
   low: { eye: '#1b1b1a', twinkles: 0, twinkle: '', sparks: 0, spark: '', bolts: 0, bolt: '', shake: 0 },
   medium: {
     halo: { color: '#ffd84d', strength: 0.085 },
@@ -165,11 +165,11 @@ const FORMS: Record<Level, Form> = {
 // ---- Clawd's own frames ------------------------------------------------------
 
 const CLAWD_INK = ['', '#d97757', '#be694d', '#141413', '#8b8b8b', '#d97757']
-const STILL = ANIMS.Laptop[0] ?? 0
+export const STILL = ANIMS.Laptop[0] ?? 0
 
 // What he does, a frame every tick: stands still a while, then plays one of
 // the app's animations, in turn.
-const PLAYLIST: number[] = []
+export const PLAYLIST: number[] = []
 for (const name of ['Laptop', 'Stretching', 'CrabWalking', 'Snooze'] as const) {
   for (let i = 0; i < 90; i++) PLAYLIST.push(STILL)
   PLAYLIST.push(...ANIMS[name])
@@ -205,7 +205,7 @@ const SPIKES: readonly Spike[] = [
   [0.3, 2.6, 2.4, -0.8, 2],
   [0.68, 2.8, 3.1, 0.6, 2],
 ]
-type Hair = { main: string; shade: string; light: string; scale: number }
+export type Hair = { main: string; shade: string; light: string; scale: number }
 
 // Where the hair stands on a frame: the head's span and the row its foot is on.
 // In the lean frames of Stretching the head's top row is a short step and the
@@ -237,7 +237,7 @@ export function headOf(frame: number): readonly [number, number, number] | undef
 
 // ---- drawing ----------------------------------------------------------------
 
-type Put = (x: number, y: number, w: number, h: number, color: string) => void
+export type Put = (x: number, y: number, w: number, h: number, color: string) => void
 
 // The aura: an egg of flame around Clawd whose edge breaks into spikes that
 // fan up and out, in three nested bands that brighten toward the middle.
@@ -421,7 +421,7 @@ function drawBolts(put: Put, count: number, color: string, cx: number, cy: numbe
 
 // Clawd himself: one of the app's own frames, his eyes and top edge tinted
 // by the form he is in, and his hair standing on his head.
-function drawClawd(put0: Put, frame: number, eye: string, rim: string | undefined, hair: Hair | undefined, left: number, ground: number, t: number, tint?: string, tintK = 0, sx = 1, sy = 1) {
+export function drawClawd(put0: Put, frame: number, eye: string, rim: string | undefined, hair: Hair | undefined, left: number, ground: number, t: number, tint?: string, tintK = 0, sx = 1, sy = 1) {
   // Squash and stretch, about the middle of his feet.
   const ox = left + 15 * CELL
   const put: Put = sx === 1 && sy === 1 ? put0 : (x, y, w, h, c) => put0(ox + (x - ox) * sx, ground - (ground - y) * sy, w * sx, h * sy, c)
@@ -515,7 +515,7 @@ function drawClawd(put0: Put, frame: number, eye: string, rim: string | undefine
 }
 
 // Kioken's beat: a flare at the start of each period that dies away.
-const surgeOf = (form: Form, t: number) => (form.pulse ? Math.exp(-fract(t / form.pulse) * 5) : 0)
+export const surgeOf = (form: Form, t: number) => (form.pulse ? Math.exp(-fract(t / form.pulse) * 5) : 0)
 
 // Behind Kioken's aura: a red wash, a lit crater at his feet, and a beam of
 // light straight up out of the flame, drawn as soft overlapping strips.
@@ -571,7 +571,7 @@ function needsFrame(rec: Rec): boolean {
 }
 
 // Everything a form adds around Clawd, at a strength from 0 to 1.
-function drawBehind(put: Put, form: Form, k: number, cx: number, ground: number, t: number, n: number, rec: Rec) {
+export function drawBehind(put: Put, form: Form, k: number, cx: number, ground: number, t: number, n: number, rec: Rec) {
   const work = rec.isWorking ? 1.12 : 1
   if (form.halo) {
     // A faint breathing glow, in four soft steps.
@@ -588,7 +588,7 @@ function drawBehind(put: Put, form: Form, k: number, cx: number, ground: number,
     drawSparks(put, form.sparks, form.spark, cx, ground, form.flame ? form.flame.reach * 0.7 : 6.5, form.flame ? form.flame.height * 0.9 : 10, t, form.flame?.speed ?? 0.45, k)
   }
 }
-function drawInFront(put: Put, form: Form, k: number, cx: number, ground: number, t: number, n: number) {
+export function drawInFront(put: Put, form: Form, k: number, cx: number, ground: number, t: number, n: number) {
   if (form.twinkles) drawTwinkles(put, form.twinkles, form.twinkle, cx, ground - 4.5, t, k)
   if (form.bolts && k > 0.5) drawBolts(put, form.bolts, form.bolt, cx, ground - 6.5, n)
 }

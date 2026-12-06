@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Level } from '../types'
+import { type BudTimes, moreOf, scene, track } from './scene'
 
 const LEVELS: readonly Level[] = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 const LABEL: Record<Level, string> = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH', xhigh: 'EXTRA', max: 'MAX', ultra: 'ULTRA' }
@@ -13,14 +14,6 @@ const INK: Record<Level, string> = {
   max: '#39beff',
   ultra: '#ff3355',
 }
-
-// The sprite's box, in character cells; which of its columns Clawd stands
-// on; and how far left of the message box's right edge that is.
-const COLS = 17
-const ROWS = 10
-const CENTER = 9
-const STAND = 12
-const WIDE_COLS = 31 // the box while buds are out
 
 const level = atom({ plugin: 'super-sonnet', key: 'level' } as const, 'low' as Level)
 const kioken = atom({ plugin: 'super-sonnet', key: 'kioken' } as const, false)
@@ -256,46 +249,58 @@ export const register: Register = on => {
     return yield* next(e)
   })
 
+  // The terminal: the effort's name beside the prompt, in its color. The
+  // desktop app draws Clawd in the band above the message box instead (below).
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    if (e.surface === 'desktop') return next(e)
     const now = formOf(await read($, level), await read($, kioken))
     const label = LABEL[now]
+    const { Text } = $.ui.resolve(e)
 
-    if (e.surface !== 'desktop') {
-      // A terminal has no room for the sprite: the effort's name, in its color.
-      const { Text } = $.ui.resolve(e)
+    return e.props.maxColumns < label.length ? next(e) : <Text color={INK[now]}>{label}</Text>
+  })
 
-      return e.props.maxColumns < label.length ? next(e) : <Text color={INK[now]}>{label}</Text>
+  // Clawd in the desktop app: an animated picture above the message box, its
+  // frames and pixelfx effects baked in (scene.ts), drawn again as his form
+  // changes or a subagent starts or ends.
+  let buds: BudTimes[] = []
+  let shown: Level | undefined
+  let from: Level | undefined
+  let changedAt: number | undefined
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.surface !== 'desktop' || e.props.hasSurvey) return next(e)
+    const now = (await $.clock.now()) / 1000
+    const form = formOf(await read($, level), await read($, kioken))
+    if (form !== shown) {
+      from = shown
+      shown = form
+      changedAt = from === undefined ? undefined : now
     }
-
-    const rows = Math.min(ROWS, e.props.floatRows)
-    if (rows < 3) return next(e)
-    const { Box, Client } = $.ui.resolve(e)
-    // While subagents run, the box grows to Clawd's left for their buds, as far
-    // as the pane allows; Clawd stays where he stands.
-    const room = Math.floor(e.props.floatColumns - STAND)
-    const cols = (await read($, wide)) ? Math.max(COLS, Math.min(WIDE_COLS, room)) : COLS
-    const center = CENTER + (cols - COLS)
-    const ids = await read($, agents)
+    buds = track(buds, await read($, agents), now)
+    const drawn = scene({
+      level: form,
+      isWorking: e.props.isWorking,
+      now,
+      buds,
+      more: moreOf(buds),
+      wide: (await read($, wide)) || buds.length > 0,
+      label: LABEL[form],
+      ink: INK[form],
+      from,
+      changedAt,
+    })
+    const { Box, Svg } = $.ui.resolve(e)
+    const alt = `Clawd, ${LABEL[form].toLowerCase()} effort`
 
     return (
-      <Box width={0} height={1}>
-        <Box position="absolute" anchor="above" left={-(STAND + center)} mono width={cols} height={rows}>
-          <Client
-            key="clawd"
-            module="./sprite.ts"
-            props={{
-              level: now,
-              label,
-              ink: INK[now],
-              rows,
-              cols,
-              center,
-              isWorking: e.props.isWorking,
-              agents: ids,
-            }}
-            width={cols}
-            height={rows}
-          />
+      <Box flexDirection="row" justifyContent="flex-end">
+        <Box position="relative">
+          <Svg source={drawn.main} alt={alt} width={drawn.width} height={drawn.height} />
+          {drawn.fx ? (
+            <Box position="absolute" top={0} left={0}>
+              <Svg source={drawn.fx} alt=" " width={drawn.width} height={drawn.height} />
+            </Box>
+          ) : null}
         </Box>
       </Box>
     )
