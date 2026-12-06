@@ -1,17 +1,24 @@
 import type { ClientModule, RenderElement } from 'claude-code'
 
+import { type Buds, type Look, drawBuds, hidden, isBusy, makeBuds, poseOf, stepBuds, syncAgents } from './buds'
 import { ANIMS, BOX, FRAMES, HEADS } from './clawd-frames'
 
 // Clawd beside the prompt: the app's own Clawd animations, with an aura and
 // hair that follow the effort level. Everything is drawn from translucent rectangles
 // measured in fractions of a character cell, so it stays crisp at any zoom.
 
-type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
-type Props = { level: Level; label: string; ink: string; rows: number; cols: number; center: number; isWorking: boolean }
-type Rec = { from: Level; level: Level; isWorking: boolean; changedAt: number; n: number }
+type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
+type Props = { level: Level; label: string; ink: string; rows: number; cols: number; center: number; isWorking: boolean; agents?: string[] }
+// `sub` counts half frames: Clawd and his aura move every other one, the buds
+// on every one, so they glide.
+type Rec = { from: Level; level: Level; isWorking: boolean; changedAt: number; n: number; sub: number; buds: Buds; strip: number }
 
 const TICK = 80 // ms per frame
 const DT = TICK / 1000
+const HALF = TICK / 2 // ms per half frame, while buds are out
+// The most boxes one drawing holds: a surface module's tree is cut off at
+// 100,000 characters, about 750 of these.
+const MAX_BOXES = 680
 const UC = 0.6 // one Clawd pixel, in columns
 const UL = UC / 2 // one Clawd pixel, in rows
 const FADE = 9 // frames one form takes to give way to the next
@@ -30,7 +37,7 @@ function hash(a: number, b = 0): number {
 const fract = (v: number) => v - Math.floor(v)
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const smooth = (u: number) => u * u * (3 - 2 * u)
-const r3 = (v: number) => Math.round(v * 1000) / 1000
+const r2 = (v: number) => Math.round(v * 100) / 100
 function mix(a: string, b: string, k: number): string {
   let out = '#'
   for (let i = 1; i < 7; i += 2) {
@@ -58,6 +65,7 @@ type Flame = {
   height: number // tallest tongue, in Clawd pixels
   reach: number // half-width at the ground
   speed: number
+  sharp?: boolean // thin, tall wisps that shoot straight up
 }
 type Form = {
   flame?: Flame
@@ -72,6 +80,10 @@ type Form = {
   bolts: number
   bolt: string
   shake: number
+  tint?: string // flushes Clawd's body toward this colour on each surge
+  beam?: string // a column of light rising out of the aura
+  quake?: string // dust and rock chips kicked up from the ground
+  pulse?: number // seconds between surges
 }
 
 const GOLD = { main: '#ffcf1f', shade: '#d98f00', light: '#fff6b8' }
@@ -128,6 +140,26 @@ const FORMS: Record<Level, Form> = {
     bolt: '#7fe0ff',
     shake: 0.18,
   },
+  // Kioken, for ultracode: the base form pushed past its limit. Dark hair, a
+  // crimson aura of sharp pink-white wisps that surges on a beat, his body
+  // flushed red, a pink beam into the sky, and the ground cracking around him.
+  ultra: {
+    flame: { outer: '#c8102e', mid: '#ff3b66', core: '#ffc9da', glow: '#ff2448', height: 30, reach: 11, speed: 1.9, sharp: true },
+    hair: { main: '#2b0c12', shade: '#160509', light: '#ff6a88', scale: 1.05 },
+    eye: '#5c0a14',
+    rim: '#ff9fb4',
+    twinkles: 0,
+    twinkle: '',
+    sparks: 30,
+    spark: '#ffc2d2',
+    bolts: 0,
+    bolt: '',
+    shake: 0.22,
+    tint: '#e5263a',
+    beam: '#ff5c8a',
+    quake: '#ff6a3d',
+    pulse: 0.85,
+  },
 }
 
 // ---- Clawd's own frames ------------------------------------------------------
@@ -175,19 +207,47 @@ const SPIKES: readonly Spike[] = [
 ]
 type Hair = { main: string; shade: string; light: string; scale: number }
 
+// Where the hair stands on a frame: the head's span and the row its foot is on.
+// In the lean frames of Stretching the head's top row is a short step and the
+// row below it is wider, so the hair takes the wider row (up to the head's
+// usual 16 cells) and stands on it, or a notch of head shows beside it.
+const heads = new Map<number, readonly [number, number, number]>()
+export function headOf(frame: number): readonly [number, number, number] | undefined {
+  const known = heads.get(frame)
+  if (known) return known
+  const head = HEADS[frame]
+  if (!head) return undefined
+  const body = rectsOf(frame).filter(r => r[4] === 1 || r[4] === 2 || r[4] === 5)
+  const span = (y: number) => {
+    const on = body.filter(r => r[1] <= y && r[1] + r[3] > y)
+    return on.length ? [Math.min(...on.map(r => r[0])), Math.max(...on.map(r => r[0] + r[2]))] : [head[0], head[1]]
+  }
+  let x0 = head[0]
+  let x1 = head[1]
+  const [b0 = x0, b1 = x1] = span(head[2] + 1)
+  let need = 16 - (x1 - x0)
+  const left = Math.max(0, Math.min(need, x0 - b0))
+  x0 -= left
+  need -= left
+  x1 += Math.max(0, Math.min(need, b1 - x1))
+  const out = [x0, x1, x0 < head[0] || x1 > head[1] ? head[2] + 1 : head[2]] as const
+  heads.set(frame, out)
+  return out
+}
+
 // ---- drawing ----------------------------------------------------------------
 
 type Put = (x: number, y: number, w: number, h: number, color: string) => void
 
 // The aura: an egg of flame around Clawd whose edge breaks into spikes that
 // fan up and out, in three nested bands that brighten toward the middle.
-function drawAura(put: Put, fl: Flame, cx: number, ground: number, t: number, n: number, boost: number, k: number) {
+function drawAura(put: Put, fl: Flame, cx: number, ground: number, t: number, n: number, boost: number, k: number, col = 0.5) {
   const cy = ground - 4.6
   const up = (fl.height - 4.6) * boost
   const Ru = up * 0.55
   const Rs = fl.reach * 0.66
   const Rd = 5.6
-  const K = 9
+  const K = fl.sharp ? 13 : 9
   const spikes: { a: number; w: number; e: number }[] = []
   for (let i = 0; i < K; i++) {
     const u = -1 + (2 * i) / (K - 1)
@@ -195,8 +255,9 @@ function drawAura(put: Put, fl: Flame, cx: number, ground: number, t: number, n:
     const saw = fract(t * fl.speed * (0.9 + hash(i, 3) * 1.1) + hash(i, 5))
     const flick = 0.55 + 0.45 * (saw < 0.8 ? saw / 0.8 : 1 - (saw - 0.8) / 0.2)
     const jitter = 0.95 + 0.1 * hash(n, i + 40)
-    const e = (up - Ru) * (0.15 + 0.85 * Math.pow(Math.max(0, Math.cos(a0)), 1.5)) * (0.75 + 0.25 * hash(i, 9)) * flick * jitter
-    spikes.push({ a: a0 + 0.07 * Math.sin(t * 4 + i * 1.9), w: 0.17 + 0.08 * hash(i, 11), e })
+    const e = (up - Ru) * (0.15 + 0.85 * Math.pow(Math.max(0, Math.cos(a0)), 1.5)) * (0.75 + 0.25 * hash(i, 9)) * flick * jitter * (fl.sharp ? 1.3 : 1)
+    const w = fl.sharp ? 0.11 + 0.06 * hash(i, 11) : 0.17 + 0.08 * hash(i, 11)
+    spikes.push({ a: a0 + 0.07 * Math.sin(t * 4 + i * 1.9), w, e })
   }
   const radius = (a: number) => {
     const ca = Math.cos(a)
@@ -215,7 +276,6 @@ function drawAura(put: Put, fl: Flame, cx: number, ground: number, t: number, n:
   drawEllipse(put, cx, cy - 2.5, Rs * 1.5, Ru * 1.45, ground, fl.glow, 0.1 * k, 1)
   drawEllipse(put, cx, cy - 2, Rs * 1.2, Ru * 1.2, ground, fl.glow, 0.12 * k, 1)
 
-  const col = 0.5
   const row = 0.25
   const half = Math.ceil(Rs + 3)
   const top = Math.max(0, ground - up - 4.5)
@@ -361,16 +421,20 @@ function drawBolts(put: Put, count: number, color: string, cx: number, cy: numbe
 
 // Clawd himself: one of the app's own frames, his eyes and top edge tinted
 // by the form he is in, and his hair standing on his head.
-function drawClawd(put: Put, frame: number, eye: string, rim: string | undefined, hair: Hair | undefined, left: number, ground: number, t: number) {
+function drawClawd(put0: Put, frame: number, eye: string, rim: string | undefined, hair: Hair | undefined, left: number, ground: number, t: number, tint?: string, tintK = 0, sx = 1, sy = 1) {
+  // Squash and stretch, about the middle of his feet.
+  const ox = left + 15 * CELL
+  const put: Put = sx === 1 && sy === 1 ? put0 : (x, y, w, h, c) => put0(ox + (x - ox) * sx, ground - (ground - y) * sy, w * sx, h * sy, c)
   const top = ground - BOX.height * CELL
   const ink = [...CLAWD_INK]
   ink[3] = eye
   if (rim) ink[5] = mix('#d97757', rim, 0.6)
+  if (tint && tintK > 0) for (const i of [1, 2, 5]) ink[i] = mix(ink[i] ?? '', i === 2 ? mix(tint, '#5a0a10', 0.45) : tint, tintK)
   for (const [x, y, w, h, c] of rectsOf(frame)) {
     // A sliver of overlap, so no hairline shows between neighbours.
     put(left + x * CELL, top + y * CELL, w * CELL + 0.08, h * CELL + 0.08, ink[c] ?? '')
   }
-  const head = HEADS[frame]
+  const head = headOf(frame)
   if (!hair || !head || hair.scale < 0.05) return
 
   const G = 0.25
@@ -450,6 +514,58 @@ function drawClawd(put: Put, frame: number, eye: string, rim: string | undefined
   }
 }
 
+// Kioken's beat: a flare at the start of each period that dies away.
+const surgeOf = (form: Form, t: number) => (form.pulse ? Math.exp(-fract(t / form.pulse) * 5) : 0)
+
+// Behind Kioken's aura: a red wash, a lit crater at his feet, and a beam of
+// light straight up out of the flame, drawn as soft overlapping strips.
+function drawKiokenBehind(put: Put, form: Form, k: number, cx: number, ground: number, t: number, col = 0.5) {
+  const glow = form.flame?.glow ?? '#ff2448'
+  const surge = surgeOf(form, t)
+  drawEllipse(put, cx, ground - 9, 19, 21, ground, glow, (0.07 + 0.05 * surge) * k, col * 2)
+  if (form.quake) drawEllipse(put, cx, ground, 15 * (1 + 0.15 * surge), 1.4, ground, form.quake, (0.15 + 0.25 * surge) * k, col)
+  if (!form.beam) return
+  const half = 3 * (1 + 0.6 * surge) * (0.92 + 0.08 * Math.sin(t * 31))
+  const foot = ground - 6
+  const top = foot - 20 // just past the tallest wisps, not up into the sky
+  for (let x = -half - col; x < half; x += col) {
+    const d = Math.abs(x + col) / half
+    if (d >= 1) continue
+    const a = Math.pow(1 - d, 2.4) * (0.45 + 0.4 * surge) * k
+    // Brightest at the flame, fading out toward the top in four steps.
+    for (let j = 0; j < 4; j++) {
+      const y0 = top + ((foot - top) * j) / 4
+      const y1 = top + ((foot - top) * (j + 1)) / 4
+      put(cx + x, y0, col * 2, y1 - y0, alpha(form.beam, half2(a * (0.3 + 0.7 * ((j + 1) / 4)))))
+    }
+  }
+}
+
+// Dust thrown out along the ground and chips of rock flung up, once each
+// surge, behind Clawd so none of it lands on his face.
+function drawKiokenDebris(put: Put, form: Form, k: number, cx: number, ground: number, t: number) {
+  if (!form.pulse || !form.quake || k < 0.5) return
+  const per = form.pulse
+  const cycle = Math.floor(t / per)
+  const ph = fract(t / per)
+  const tau = ph * per
+  for (let i = 0; i < 10; i++) {
+    const side = hash(cycle, i * 3) < 0.5 ? -1 : 1
+    const x = cx + side * (2 + hash(cycle, i * 3 + 1) * 4 + tau * (10 + 16 * hash(cycle, i * 3 + 2)) * (1 - ph * 0.5))
+    const size = 0.6 + hash(i, cycle + 5) * 0.7
+    const y = ground - size - hash(i, cycle + 6) * 0.8 - tau * 1.5
+    put(x - size / 2, y, size, size, alpha(mix(form.quake, '#5a0a10', ph), Math.pow(1 - ph, 1.5) * 0.65 * k))
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = cx + (hash(cycle, i + 40) * 2 - 1) * 9 + (hash(cycle, i + 50) - 0.5) * 8 * tau
+    const y = ground - 0.2 - (10 + hash(cycle, i + 60) * 14) * tau + 19 * tau * tau
+    if (y >= ground - 0.3) continue
+    const size = 0.4 + hash(cycle, i + 70) * 0.4
+    put(x, y, size, size, alpha('#3a1210', k))
+    put(x, y, size, size * 0.4, alpha('#ff7a5a', 0.8 * k))
+  }
+}
+
 function needsFrame(rec: Rec): boolean {
   return rec.level !== 'low' || rec.n - rec.changedAt <= FADE + 1 || frameAt(rec.n) !== frameAt(rec.n - 1)
 }
@@ -465,7 +581,9 @@ function drawBehind(put: Put, form: Form, k: number, cx: number, ground: number,
       drawEllipse(put, cx, ground - 5.5, 10 * f, 10.5 * f, ground, form.halo.color, form.halo.strength * (1 + j * 0.25) * k)
     }
   }
-  if (form.flame) drawAura(put, form.flame, cx, ground, t * work, n, (0.55 + 0.45 * k) * (rec.isWorking ? 1.05 : 1), k)
+  if (form.pulse) drawKiokenBehind(put, form, k, cx, ground, t, rec.strip)
+  if (form.flame) drawAura(put, form.flame, cx, ground, t * work, n, (0.55 + 0.45 * k) * (rec.isWorking ? 1.05 : 1) * (1 + 0.14 * surgeOf(form, t)), k, rec.strip)
+  if (form.pulse) drawKiokenDebris(put, form, k, cx, ground, t)
   if (form.sparks) {
     drawSparks(put, form.sparks, form.spark, cx, ground, form.flame ? form.flame.reach * 0.7 : 6.5, form.flame ? form.flame.height * 0.9 : 10, t, form.flame?.speed ?? 0.45, k)
   }
@@ -478,14 +596,18 @@ function drawInFront(put: Put, form: Form, k: number, cx: number, ground: number
 const Sprite: ClientModule<Props> = (props, surface) => {
   let rec = recs.get(surface)
   if (!rec) {
-    rec = { from: props.level, level: props.level, isWorking: props.isWorking, changedAt: -100, n: typeof surface.state === 'number' ? surface.state : 0 }
+    const sub = typeof surface.state === 'number' ? surface.state : 0
+    rec = { from: props.level, level: props.level, isWorking: props.isWorking, changedAt: -100, n: sub >> 1, sub, buds: makeBuds(), strip: 0.5 }
+    rec.buds.t = sub * (HALF / 1000)
     recs.set(surface, rec)
     if (surface.state === undefined) {
       const live = rec
-      surface.every(TICK, () => {
+      surface.every(HALF, () => {
         if (!surface.isWindowFocused || surface.isMotionReduced) return
-        live.n += 1
-        if (needsFrame(live)) surface.setState(live.n)
+        live.sub += 1
+        live.n = live.sub >> 1
+        const whole = (live.sub & 1) === 0
+        if ((whole && needsFrame(live)) || isBusy(live.buds)) surface.setState(live.sub)
       })
     }
   }
@@ -511,10 +633,10 @@ const Sprite: ClientModule<Props> = (props, surface) => {
     out.push(
       Box({
         position: 'absolute',
-        left: r3(x0 * UC),
-        top: r3(y0 * UL),
-        width: r3((x1 - x0) * UC),
-        height: r3((y1 - y0) * UL),
+        left: r2(x0 * UC),
+        top: r2(y0 * UL),
+        width: r2((x1 - x0) * UC),
+        height: r2((y1 - y0) * UL),
         backgroundColor: color,
       }),
     )
@@ -522,7 +644,7 @@ const Sprite: ClientModule<Props> = (props, surface) => {
 
   const still = surface.isMotionReduced
   const n = rec.n
-  const t = n * DT
+  const t = rec.sub * (HALF / 1000)
   const cx = props.center / UC
   const ground = H
   // One form gives way to the next: the old one fades as the new one grows.
@@ -531,8 +653,26 @@ const Sprite: ClientModule<Props> = (props, surface) => {
   const now = FORMS[rec.level]
   const was = FORMS[rec.from]
 
+  // The subagents' buds, dressed in the form's colours.
+  const geo = { cx, ground }
+  const look: Look = {
+    tone: now.flame?.glow ?? now.halo?.color ?? '#ffcf8a',
+    rim: now.rim,
+    hair: now.hair,
+    tint: now.tint,
+    lit: now.flame ? 1 : now.halo ? 0.6 : 0,
+  }
+  const buds = rec.buds
+  syncAgents(buds, props.agents ?? [], still, geo)
+  if (!still) stepBuds(buds, t, geo, look)
+  const pose = still ? { dx: 0, sx: 1, sy: 1, flash: 0 } : poseOf(buds)
+
+  // With a crowd of buds out, the aura is drawn in wider strips, so the
+  // drawing stays within its bounds.
+  rec.strip = buds.list.length > 0 ? 0.75 : 0.5
   if (k < 1) drawBehind(put, was, 1 - k, cx, ground, t, n, rec)
   drawBehind(put, now, k, cx, ground, t, n, rec)
+  drawBuds(put, buds, geo, look, still, 'back')
 
   const hairA = was.hair
   const hairB = now.hair
@@ -550,24 +690,42 @@ const Sprite: ClientModule<Props> = (props, surface) => {
   const dx = shake ? (hash(n, 91) - 0.5) * 2 * shake : 0
   const lift = shake ? hash(n, 92) * shake : 0
   // The app's frames keep his feet 15 cells from their left edge when he stands.
-  const left = cx + dx - 15 * CELL
-  drawClawd(put, still ? STILL : frameAt(n), mix(was.eye, now.eye, k), rim, hair, left, ground - lift, t)
+  const left = cx + dx + pose.dx - 15 * CELL
+  // Kioken flushes him red, deepest on each surge; a bud coming home flashes
+  // him in his form's colour.
+  const red = now.tint ? now : was.tint ? was : undefined
+  const redK = red ? (red === now ? k : 1 - k) * (0.48 + 0.34 * (still ? 0 : surgeOf(red, t))) : 0
+  const flashK = pose.flash * 0.6
+  const tint = flashK > redK ? mix(look.tone, '#ffffff', 0.45) : red?.tint
+  drawClawd(put, still ? STILL : frameAt(n), mix(was.eye, now.eye, k), rim, hair, left, ground - lift, t, tint, Math.max(redK, flashK), pose.sx, pose.sy)
 
+  drawBuds(put, buds, geo, look, still, 'front')
   if (!still) {
     if (k < 1) drawInFront(put, was, 1 - k, cx, ground, t, n)
     drawInFront(put, now, k, cx, ground, t, n)
   }
 
-  // The effort's name, at his feet and clear of the aura.
+  // Past the most a drawing may hold, the backmost layers (the softest glow)
+  // give way first.
+  if (out.length > MAX_BOXES) out.splice(0, out.length - MAX_BOXES)
+
+  // The effort's name, at his feet and clear of the aura: on his left, or on
+  // his right while buds use the ground on his left.
   const right = props.center - 6.2
+  const at = isBusy(buds) ? Math.min(cols - props.label.length, props.center + 5.6) : right - props.label.length
   out.push(
     Box({
       position: 'absolute',
-      left: r3(Math.max(0, right - props.label.length)),
+      left: r2(Math.max(0, at)),
       top: rows - 1,
       children: [Text({ color: props.ink, weight: 'bold', children: props.label })],
     }),
   )
+  // More agents than buds: how many more, past the last one.
+  const more = hidden(buds)
+  if (more > 0 && !still) {
+    out.push(Box({ position: 'absolute', left: r2(Math.max(0, (cx - 54) * UC)), top: rows - 1, children: [Text({ color: props.ink, children: `+${more}` })] }))
+  }
 
   return Box({ width: cols, height: rows, children: out })
 }

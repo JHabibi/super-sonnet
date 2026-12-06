@@ -30,6 +30,15 @@ claude plugin install super-sonnet --marketplace JHabibi/super-sonnet
   <img src="media/evolutions.gif" alt="Clawd's five forms side by side: Low, Medium, High, Extra and Max" width="100%" />
 </p>
 
+## 🟥 Kaioken and subagent buds
+
+<p align="center">
+  <img src="media/buds.gif" alt="Little Clawds budding off the big one for each subagent, working on laptops, then running home and leaping back in; the big Clawd turns red when UltraCode is on" width="100%" />
+</p>
+
+- **Kaioken for UltraCode.** Turn UltraCode on (`/effort ultracode`, the effort slider's toggle, or the `ultracode` setting) and Clawd goes red at any effort level: crimson aura, a beam, cracks in the ground. Typing the word "ultracode" in a prompt holds the form for that turn and its workflow. Switching UltraCode off brings back the form for your effort level.
+- **A bud for every subagent.** When a subagent starts, or a resumed one picks up again, a little Clawd swells out of the big one's arm, flips off to his left and opens a laptop. When its run ends it packs up, runs home and leaps back in, and Clawd gulps it down with a flash and a ring of sparks. Six fit on screen; a count shows the rest.
+
 ## 🧠 Good to know
 
 - **Desktop app only.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab. A terminal session shows just the effort's name, in colour.
@@ -46,8 +55,9 @@ claude plugin test .
 
 | File | What it does |
 | --- | --- |
-| `hooks/register.tsx` | Reads the effort level and places Clawd beside the prompt |
+| `hooks/register.tsx` | Reads the effort level and UltraCode, follows subagents, and places Clawd beside the prompt |
 | `hooks/sprite.ts` | Draws Clawd, the hair, the aura, the sparks and the lightning |
+| `hooks/buds.ts` | The little Clawds that bud off for subagents |
 | `hooks/clawd-frames.ts` | Clawd's animation frames |
 
 ## 📜 Credits and licence
