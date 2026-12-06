@@ -451,7 +451,8 @@ class Particles {
 }
 
 // ---- the scene ---------------------------------------------------------------------
-export type Enhanced = { app: Application; render: (t: number, level: Level, label: string, ink: string) => void }
+// `parts`: the layers, so a bake can draw one at a time.
+export type Enhanced = { app: Application; render: (t: number, level: Level, label: string, ink: string) => void; parts: Record<string, Container> }
 
 export async function makeEnhanced(cols: number, rows: number, center: number, px: number, bg: string): Promise<Enhanced> {
   const app = new Application()
@@ -821,5 +822,5 @@ export async function makeEnhanced(cols: number, rows: number, center: number, p
 
     app.render()
   }
-  return { app, render }
+  return { app, render, parts: { fxBack, chips, clawdBox, fxFront, flashG, labelText, labelGlow } as Record<string, Container> }
 }
