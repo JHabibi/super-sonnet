@@ -59,12 +59,13 @@ claude plugin test .
 | `hooks/sprite.ts` | Draws Clawd, the hair, the aura, the sparks and the lightning |
 | `hooks/buds.ts` | The little Clawds that bud off for subagents |
 | `hooks/clawd-frames.ts` | Clawd's animation frames |
+| `vendor/pixelfx/` | [pixelfx](https://github.com/patch-gg/pixelfx), a pixel art effects library, copied in (see its README) |
 
 ## 📜 Credits and licence
 
 The code is MIT licensed (see [`LICENSE`](LICENSE)).
 
-Clawd and his animation frames are Anthropic's artwork, taken from the Claude desktop app, and are not covered by that licence. This is an unofficial fan mod, not affiliated with or endorsed by Anthropic. The Super Saiyan look is a homage to Dragon Ball, which belongs to its own rights holders.
+Clawd and his animation frames are Anthropic's artwork, taken from the Claude desktop app, and are not covered by that licence. This is an unofficial fan mod, not affiliated with or endorsed by Anthropic. `vendor/pixelfx` is Patch's pixelfx, under its own MIT licence and notices (`vendor/pixelfx/LICENSE`, `vendor/pixelfx/NOTICE.md`). The Super Saiyan look is a homage to Dragon Ball, which belongs to its own rights holders.
 
 <p align="center">
   <img src="media/try-it.png" alt="Try it now: github.com/JHabibi/super-sonnet" width="720" />
