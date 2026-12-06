@@ -33,6 +33,7 @@ claude plugin install super-sonnet --marketplace JHabibi/super-sonnet
 ## 🧠 Good to know
 
 - **Desktop app only.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab. A terminal session shows just the effort's name, in colour.
+- **Kioken for ultracode.** While a workflow runs at Extra or Max effort (what `/effort ultracode` turns on), Clawd goes Kioken: a crimson aura that surges on a beat, a pink beam, and dust kicked up around him. The label reads ULTRA.
 - **See-through aura.** It floats over the last lines of the conversation.
 - **Polite.** The animation pauses when the window isn't focused, and holds still if you have reduced motion on.
 - **Tweakable.** Size and position are constants at the top of `hooks/sprite.ts` and `hooks/register.tsx`.

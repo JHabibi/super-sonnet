@@ -1,0 +1,5 @@
+node_modules/
+page.js
+*.png
+*.mp4
+grid.js
