@@ -22,7 +22,7 @@ const lvAt = t => { let l = LEVELS[0][1]; for (const [a, b] of LEVELS) if (t >= 
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } })
   p.on('pageerror', e => console.log('ERR', e.message))
   await p.goto('file://' + __dirname + '/index.html')
-  await p.evaluate(() => window.setup(32))
+  await p.evaluate(() => window.setup(40))
   const times = mode === 'stills' ? process.argv.slice(3).map(Number) : []
   const ff = mode === 'video' && spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '16', '-preset', 'medium', '-movflags', '+faststart', process.argv[3]], { stdio: ['pipe', 'inherit', 'inherit'] })
   const live = new Map(); let lastEnd = -1e9, fired = 0, maxBoxes = 0, maxChars = 0

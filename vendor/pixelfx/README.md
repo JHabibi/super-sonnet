@@ -6,6 +6,7 @@ UI pops and more), each one a small JS file with no dependencies.
 - Source: https://github.com/patch-gg/pixelfx
 - Version: 0.3.1, commit `5294518ce7c72e48b6100a744596e0acf57f2826`
 - Copied: `src/` (the engine in `src/core`, the effects in `src/fx`), `LICENSE` and `NOTICE.md`, unchanged.
+- Added by the mod: `.d.ts` files beside `src/core/index.js` and the effects `hooks/fx.ts` imports, typing only what the mod uses. Keep them when updating.
 - Left out: the gallery, the Node tools that render sprite sheets, and the Claude Code skill.
 
 ## Why it's copied in and not an npm dependency
