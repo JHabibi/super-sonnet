@@ -18,7 +18,12 @@ function held(on: any, value: Record<string, unknown>) {
   mock.clock(on)
   on('state.get', (_$: any, e: any) => ({ value: { value: value[e.key] ?? false, version: 1 } }))
 }
-const sources = async (ui: any): Promise<string[]> => (await ui.findAll({ type: 'Svg' })).map((s: any) => s.props.source as string)
+// The stacked Svgs, by what each holds: the aura, Clawd's own, the effects.
+async function sources(ui: any) {
+  const all: string[] = (await ui.findAll({ type: 'Svg' })).map((s: any) => s.props.source as string)
+  const find = (id: string) => all.find(s => s.includes(`id="${id}`))
+  return { all, aura: find('spixi_behind_'), main: find('sbody_') ?? '', fx: find('sfx_') }
+}
 
 test('Clawd plays above the prompt at every effort level', async ($, on) => {
   const value: Record<string, unknown> = { agents: [] }
@@ -26,10 +31,12 @@ test('Clawd plays above the prompt at every effort level', async ($, on) => {
   for (const level of LEVELS) {
     value.level = level
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-    const [main = '', fx] = await sources(ui)
-    // His form's frames and aura, and the effort's name at his feet.
+    const { all, main, fx } = await sources(ui)
+    // His form's frames, its Pixi.js aura, and the effort's name at his feet.
     expect(main).toContain(`href="#sbody_${level}"`)
-    if (level !== 'low') expect(main).toContain(`href="#sbehind_${level}_work"`)
+    // (Just after a change the old form's aura fades out in a layer of its own.)
+    if (level !== 'low') expect(all.some(s => s.includes(`href="#spixi_behind_${level}"`))).toBe(true)
+    for (const s of all) expect(s.length).toBeLessThan(SVG_MAX)
     expect(main).toContain(`>${level === 'xhigh' ? 'EXTRA' : level.toUpperCase()}</text>`)
     expect(main.length).toBeLessThan(SVG_MAX)
     expect(fx).toBeUndefined()
@@ -47,7 +54,7 @@ test('ultracode turns Clawd Kioken at any effort', async ($, on) => {
   ] as const) {
     Object.assign(value, { level, kioken })
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-    const [main = ''] = await sources(ui)
+    const { main } = await sources(ui)
     expect(main).toContain(`>${label}</text>`)
     if (kioken) expect(main).toContain('href="#sbody_ultra_tint"')
     await ui.unmount()
@@ -58,7 +65,7 @@ test('subagents bud out with a puff of smoke, and the rest are counted', async (
   const value: Record<string, unknown> = { level: 'ultra', kioken: true, agents: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'], wide: true }
   held(on, value)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const [main = '', fx = ''] = await sources(ui)
+  const { main, fx = '' } = await sources(ui)
   // Six buds, each a little Clawd; three more agents as "+3".
   expect(main.split('href="#sbody_low"').length - 1).toBe(6)
   expect(main).toContain('>+3</text>')
@@ -76,7 +83,7 @@ test('a bud that finishes runs home into a hit spark', async ($, on) => {
   await ui.unmount()
   value.agents = []
   ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const [main = '', fx = ''] = await sources(ui)
+  const { main, fx = '' } = await sources(ui)
   expect(main).toContain('href="#sbody_low"')
   expect(fx).toContain('href="#sfx_spark"')
   // Clawd gulps it down.

@@ -1,16 +1,19 @@
 // Bakes the desktop scene's pictures into hooks/baked.ts: Clawd's frames in
-// each form, each form's aura as a seamless loop, and the pixelfx effects at
-// their own resolution, every one a PNG sprite sheet.
+// each form (PNG), the pixelfx effects at their own resolution (PNG), and the
+// Pixi.js remake's auras, embers, lightning and power-ups (WebP, made first):
 //
+//   cd lab/pixi-preview && npx esbuild src/bake.ts --bundle --format=iife --outfile=bake.js
+//   node shoot-bake.js /tmp/pixi-bake && cd ../..
+//   python3 -I lab/bake/pixi.py /tmp/pixi-bake lab/bake/pixi.json
 //   bun lab/bake/bake.ts
 //
 // The desktop app draws an Svg as a picture and plays its SMIL, so the mod
 // ships these sheets and only says, from its hooks, which plays where and when.
 import { deflateSync } from 'node:zlib'
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { FRAMES } from '../../hooks/clawd-frames'
-import { FORMS, type Level, type Rec, drawBehind, drawClawd, drawInFront } from '../../hooks/sprite'
+import { FORMS, type Level, drawClawd } from '../../hooks/sprite'
 import { composite, createFrame, createFx, clearFrame } from '../../vendor/pixelfx/src/core/index.js'
 import * as poof from '../../vendor/pixelfx/src/fx/spawn/poof.js'
 import * as hitSpark from '../../vendor/pixelfx/src/fx/impacts/hit-spark.js'
@@ -115,7 +118,7 @@ function bytes(cv: Canvas, b: { x0: number; y0: number; w: number; h: number }, 
 }
 
 // A sheet: every frame cropped to the frames' common box, laid in a grid.
-type Sheet = { png: string; n: number; cols: number; w: number; h: number; ox: number; oy: number; s: number; fps: number }
+type Sheet = { png: string; n: number; cols: number; w: number; h: number; ox: number; oy: number; s: number; fps: number; mime?: string; smooth?: boolean }
 function sheet(frames: Canvas[], s: number, ox: number, oy: number, fps: number): Sheet {
   const b = bbox(frames)
   const cols = Math.max(1, Math.min(frames.length, Math.floor(4000 / b.w)))
@@ -144,31 +147,6 @@ function body(level: Level, tint?: string): Sheet {
   }
   return sheet(frames, S, -6, -26, 12.5)
 }
-// Blends two renders so the loop's last frame runs into its first.
-function seamless(a: Canvas, b: Canvas, u: number): Canvas {
-  const out = canvas(a.w, a.h)
-  for (let i = 0; i < out.px.length; i++) out.px[i] = a.px[i]! * (1 - u) + b.px[i]! * u
-  return out
-}
-const LOOP = 32 // frames, at the sprite's 80 ms: 2.56 s, three Kioken surges
-function aura(level: Level, working: boolean, front: boolean): Sheet | undefined {
-  const form = FORMS[level]
-  const rec = { isWorking: working, strip: 0.25 } as Rec
-  const D = form.pulse ? (form.pulse * 3) / LOOP : 0.08
-  const render = (i: number) => {
-    const cv = canvas(64 * S, 44 * S)
-    const put = painter(cv, S, -32, -42)
-    const t = i * D + 10
-    if (front) drawInFront(put, form, 1, 0, 0, t, i + 1000)
-    else drawBehind(put, form, 1, 0, 0, t, i + 1000, rec)
-    return cv
-  }
-  const frames: Canvas[] = []
-  for (let i = 0; i < LOOP; i++) frames.push(seamless(render(i), render(i - LOOP), i / LOOP))
-  if (bbox(frames).w <= 1) return undefined
-  return sheet(frames, S, -32, -42, 12.5)
-}
-
 // ---- pixelfx -----------------------------------------------------------------
 function effect(mod: { meta: { size: number[]; origin: number[]; duration: number } }, options: Record<string, unknown>, fps: number): Sheet {
   const [w = 64, h = 64] = mod.meta.size
@@ -196,19 +174,17 @@ function effect(mod: { meta: { size: number[]; origin: number[]; duration: numbe
 }
 
 const out: Record<string, Sheet> = {}
-for (const level of LEVELS) {
-  out[`body.${level}`] = body(level)
-  for (const working of [false, true]) {
-    const a = aura(level, working, false)
-    if (a) out[`behind.${level}.${working ? 'work' : 'idle'}`] = a
-  }
-  const f = aura(level, false, true)
-  if (f) out[`front.${level}`] = f
-}
+for (const level of LEVELS) out[`body.${level}`] = body(level)
 out['body.ultra.tint'] = body('ultra', FORMS.ultra.tint)
 out['fx.poof'] = effect(poof, {}, 20)
 out['fx.spark'] = effect(hitSpark, { aim: -0.6, height: 14 }, 25)
 out['fx.spark.ultra'] = effect(hitSpark, { aim: -0.6, height: 14, palette: ['#3a0710', '#a30d2a', '#e5263a', '#ff5c7a', '#ffb3c4', '#ffe0e8', '#ffffff'] }, 25)
+
+// The auras, embers, twinkles, lightning and power-up bursts: the Pixi.js
+// remake's own frames (lab/pixi-preview/shoot-bake.js, then lab/bake/pixi.py).
+const PIXI = new URL('./pixi.json', import.meta.url).pathname
+if (existsSync(PIXI)) Object.assign(out, JSON.parse(readFileSync(PIXI, 'utf8')))
+else console.warn('no lab/bake/pixi.json: the Pixi.js layers are left out')
 
 let total = 0
 const lines = Object.entries(out).map(([k, v]) => {
@@ -219,5 +195,5 @@ const lines = Object.entries(out).map(([k, v]) => {
 console.log('total', (total / 1024).toFixed(0), 'KB')
 writeFileSync(
   OUT,
-  `// Pictures for the desktop scene (scene.ts): PNG sprite sheets, base64.\n// Generated by lab/bake/bake.ts; do not edit by hand.\n\nexport type Sheet = { png: string; n: number; cols: number; w: number; h: number; ox: number; oy: number; s: number; fps: number }\n\nexport const SHEETS: Record<string, Sheet> = {\n${lines.join('\n')}\n}\n`,
+  `// Pictures for the desktop scene (scene.ts): PNG sprite sheets, base64.\n// Generated by lab/bake/bake.ts; do not edit by hand.\n\nexport type Sheet = { png: string; n: number; cols: number; w: number; h: number; ox: number; oy: number; s: number; fps: number; mime?: string; smooth?: boolean }\n\nexport const SHEETS: Record<string, Sheet> = {\n${lines.join('\n')}\n}\n`,
 )

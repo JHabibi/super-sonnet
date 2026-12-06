@@ -31,7 +31,7 @@ export type SceneInput = {
 }
 
 export const K = 3 // CSS pixels to a Clawd pixel
-export const H = 40 // rows of Clawd pixels: his tallest aura and some sky
+export const H = 46 // rows of Clawd pixels: his tallest aura
 const NARROW = 40
 const WIDE = 74
 const RIGHT = 19 // Clawd's feet, from the right edge
@@ -44,6 +44,15 @@ const FADE = 0.72 // seconds one form's aura takes to give way to the next
 const SHAKE: Record<Level, number> = { low: 0, medium: 0, high: 0, xhigh: 0.1, max: 0.18, ultra: 0.22 }
 const TONE: Record<Level, string> = { low: '#ffcf8a', medium: '#ffd84d', high: '#ffcb3d', xhigh: '#ffcb3d', max: '#3d9dff', ultra: '#ff2448' }
 const PULSE = 0.85 // Kioken's beat, in seconds
+// The rim of light round Clawd in each form: its colour and strength.
+const GLOW: Record<Level, { color: string; k: number } | undefined> = {
+  low: undefined,
+  medium: { color: '#ffd84d', k: 0.8 },
+  high: { color: '#ffcb3d', k: 1.6 },
+  xhigh: { color: '#ffcb3d', k: 1.6 },
+  max: { color: '#3d9dff', k: 1.6 },
+  ultra: { color: '#ff2448', k: 1.6 },
+}
 const TINT = { from: 0.48, by: 0.34 } // how red each beat flushes him
 
 // ---- bud timings (from buds.ts) ----------------------------------------------
@@ -115,7 +124,9 @@ function defs(doc: Doc): string {
       const s = SHEETS[name]
       if (!s) return ''
       const rows = Math.ceil(s.n / s.cols)
-      return `<image id="${idOf(name)}" width="${s.cols * s.w}" height="${rows * s.h}" preserveAspectRatio="none" href="data:image/png;base64,${s.png}"/>`
+      // The soft Pixi.js light scales smoothly; pixel art stays pixels.
+      const look = ` style="image-rendering:${s.smooth ? 'auto' : 'pixelated'}"`
+      return `<image id="${idOf(name)}" width="${s.cols * s.w}" height="${rows * s.h}" preserveAspectRatio="none"${look} href="data:image/${s.mime ?? 'png'};base64,${s.png}"/>`
     })
     .join('')
 }
@@ -327,9 +338,11 @@ export function track(list: readonly BudTimes[], ids: readonly string[], now: nu
 // Agents running beyond the buds drawn.
 export const moreOf = (list: readonly BudTimes[]) => list.filter(b => b.slot < 0 && b.t1 === undefined).length
 
-// The whole drawing: the main Svg (aura, Clawd, buds, their labels) and, while
-// any effect plays, a second one stacked over it with the effects.
-export type Scene = { width: number; height: number; main: string; fx?: string }
+// The whole drawing, as Svgs stacked bottom to top (each holds at most
+// 131,072 characters): the aura (and, while forms change, the old one), then
+// Clawd with his buds and the light in front of him, then the effects.
+export type Scene = { width: number; height: number; layers: string[] }
+const RANK: Record<Level, number> = { low: 0, medium: 1, high: 2, xhigh: 3, max: 4, ultra: 5 }
 export function scene(input: SceneInput): Scene {
   const g = geoOf(input.wide)
   const { W, cx, ground } = g
@@ -337,21 +350,27 @@ export function scene(input: SceneInput): Scene {
   const lv = input.level
   const doc: Doc = { used: new Set(), out: [] }
   const fxDoc: Doc = { used: new Set(), out: [] }
+  const auras: Doc[] = []
 
   // Loops share one clock, so a redraw picks each up where it was.
   const loopBegin = (dur: number) => -(now % dur)
+  const loopOf = (d: Doc, name: string) => {
+    const s = sheetOf(name)
+    if (!s) return ''
+    return cell(d, name, cx, ground, 1, 0, frames(s, Array.from({ length: s.n }, (_, i) => i), 1 / s.fps, loopBegin(s.n / s.fps), true))
+  }
 
-  // Behind him: the aura; for a moment after a change, the old one fading
-  // as the new one grows.
+  // Behind him: the Pixi.js aura; for a moment after a change, the old one
+  // fading as the new one grows.
   const since = input.changedAt === undefined ? Infinity : now - input.changedAt
   const fading = input.from !== undefined && input.from !== lv && since < FADE
   const aura = (form: Level, fade: '' | 'in' | 'out') => {
-    const name = `behind.${form}.${input.isWorking ? 'work' : 'idle'}`
-    const bs = sheetOf(name)
-    if (!bs) return
-    const loop = frames(bs, Array.from({ length: bs.n }, (_, i) => i), TICK, loopBegin(bs.n * TICK), true)
+    const d: Doc = { used: new Set(), out: [] }
+    const art = loopOf(d, `pixi.behind.${form}`)
+    if (!art) return
     const ease = fade ? `<animate attributeName="opacity" values="${fade === 'in' ? '0;1' : '1;0'}" dur="${sec(FADE)}" begin="${sec(-since)}" fill="freeze"/>` : ''
-    doc.out.push(fade ? `<g opacity="${fade === 'in' ? 0 : 1}">${ease}${cell(doc, name, cx, ground, 1, 0, loop)}</g>` : cell(doc, name, cx, ground, 1, 0, loop))
+    d.out.push(fade ? `<g opacity="${fade === 'in' ? 0 : 1}">${ease}${art}</g>` : art)
+    auras.push(d)
   }
   if (fading && input.from) aura(input.from, 'out')
   aura(lv, fading ? 'in' : '')
@@ -370,11 +389,13 @@ export function scene(input: SceneInput): Scene {
     const left = cx - 15 * CELL
     let inner = cell(doc, `body.${lv}`, left, ground, 1, STILL, anim)
     if (lv === 'ultra' && sheetOf('body.ultra.tint')) {
-      const n = Math.round(PULSE / TICK) * 2
-      const vals = Array.from({ length: n + 1 }, (_, i) => n2(TINT.from + TINT.by * Math.exp(-((i * TICK) % PULSE / PULSE) * 5)))
+      // In step with the baked aura's surges: its loop starts 3 s into the
+      // Pixi.js run (see lab/pixi-preview/shoot-bake.js).
+      const n = 64
+      const vals = Array.from({ length: n + 1 }, (_, i) => n2(TINT.from + TINT.by * Math.exp(-(((3 + i * 0.04) % PULSE) / PULSE) * 5)))
       inner += cell(doc, 'body.ultra.tint', left, ground, 1, STILL, anim, ' opacity="0.6"').replace(
         '</svg>',
-        `<animate attributeName="opacity" values="${vals.join(';')}" dur="${sec(n * TICK)}" begin="${sec(loopBegin(n * TICK))}" repeatCount="indefinite"/></svg>`,
+        `<animate attributeName="opacity" values="${vals.join(';')}" dur="${sec(n * 0.04)}" begin="${sec(loopBegin(n * 0.04))}" repeatCount="indefinite"/></svg>`,
       )
     }
     const shake = SHAKE[lv]
@@ -399,15 +420,28 @@ export function scene(input: SceneInput): Scene {
       // On a group round the frame's window, so only the frame shown is lit.
       flash = `<g opacity="0" filter="url(#flash)">${flashes.join('')}${cell(doc, `body.${lv}`, left, ground, 1, STILL, anim)}</g>`
     }
+    // A rim of light in the aura's colour, as the Pixi.js glow filter draws it.
+    const rim = GLOW[lv]
+    if (rim) {
+      doc.out.push(
+        `<filter id="rim" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="0.9"/><feComponentTransfer result="a"><feFuncA type="linear" slope="${rim.k}"/></feComponentTransfer><feFlood flood-color="${rim.color}"/><feComposite operator="in" in2="a" result="glow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`,
+      )
+    }
+    const lit = rim ? ' filter="url(#rim)"' : ''
     doc.out.push(
-      `<g>${jitter}<g transform="translate(${n2(cx)} ${n2(ground)})"><g>${gulps.join('')}<g transform="translate(${n2(-cx)} ${n2(-ground)})">${inner}${flash}</g></g></g></g>`,
+      `<g>${jitter}<g transform="translate(${n2(cx)} ${n2(ground)})"><g>${gulps.join('')}<g transform="translate(${n2(-cx)} ${n2(-ground)})"><g${lit}>${inner}</g>${flash}</g></g></g></g>`,
     )
   }
 
-  // In front: twinkles and bolts, then the front row of buds.
-  const front = `front.${lv}`
-  const fs = sheetOf(front)
-  if (fs) doc.out.push(cell(doc, front, cx, ground, 1, 0, frames(fs, Array.from({ length: fs.n }, (_, i) => i), TICK, loopBegin(fs.n * TICK), true)))
+  // In front: the Pixi.js embers, twinkles and lightning; as he powers up,
+  // its flash and burst; then the front row of buds.
+  doc.out.push(loopOf(doc, `pixi.front.${lv}`))
+  const ups = sheetOf(`pixi.up.${lv}`)
+  if (ups && input.from !== undefined && RANK[lv] > RANK[input.from] && since < ups.n / ups.fps + 0.5) {
+    const seq = Array.from({ length: ups.n }, (_, i) => i)
+    const show = `<set attributeName="visibility" to="visible" begin="${sec(-since)}" dur="${sec(ups.n / ups.fps)}"/>`
+    doc.out.push(cell(doc, `pixi.up.${lv}`, cx, ground, 1, 0, frames(ups, seq, 1 / ups.fps, -since, false), ' visibility="hidden"', show))
+  }
   for (const b of visible.filter(b => b.slot < FRONT)) bud(doc, b, g, now, homes)
 
   // The effects: a puff of smoke as each bud swells out, a spark as it gets home.
@@ -432,8 +466,9 @@ export function scene(input: SceneInput): Scene {
     )
   }
 
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * K}" height="${H * K}" style="image-rendering:pixelated" shape-rendering="crispEdges">`
-  const main = `${open}<defs>${defs(doc)}</defs>${doc.out.join('')}</svg>`
-  const fx = fxDoc.out.length ? `${open}<defs>${defs(fxDoc)}</defs>${fxDoc.out.join('')}</svg>` : undefined
-  return { width: W * K, height: H * K, main, fx }
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * K}" height="${H * K}" shape-rendering="crispEdges">`
+  const svg = (d: Doc) => `${open}<defs>${defs(d)}</defs>${d.out.join('')}</svg>`
+  const layers = [...auras.map(svg), svg(doc)]
+  if (fxDoc.out.length) layers.push(svg(fxDoc))
+  return { width: W * K, height: H * K, layers }
 }

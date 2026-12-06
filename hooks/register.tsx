@@ -292,15 +292,17 @@ export const register: Register = on => {
     const { Box, Svg } = $.ui.resolve(e)
     const alt = `Clawd, ${LABEL[form].toLowerCase()} effort`
 
+    const [base, ...over] = drawn.layers
+
     return (
       <Box flexDirection="row" justifyContent="flex-end">
         <Box position="relative">
-          <Svg source={drawn.main} alt={alt} width={drawn.width} height={drawn.height} />
-          {drawn.fx ? (
-            <Box position="absolute" top={0} left={0}>
-              <Svg source={drawn.fx} alt=" " width={drawn.width} height={drawn.height} />
+          <Svg source={base ?? ''} alt={alt} width={drawn.width} height={drawn.height} />
+          {over.map((layer, i) => (
+            <Box key={`layer${i}`} position="absolute" top={0} left={0}>
+              <Svg source={layer} alt=" " width={drawn.width} height={drawn.height} />
             </Box>
-          ) : null}
+          ))}
         </Box>
       </Box>
     )

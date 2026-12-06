@@ -26,7 +26,7 @@ const PAGE = `<!doctype html><html><body style="margin:0;background:#262624;widt
       const d = draws[i]
       await page.evaluate(d => {
         const st = document.getElementById('stage')
-        st.innerHTML = d.main + (d.fx ? `<div style="position:absolute;left:0;top:0">${d.fx}</div>` : '')
+        st.innerHTML = d.layers.map((l, i) => (i ? `<div style="position:absolute;left:0;top:0">${l}</div>` : l)).join('')
         for (const s of st.querySelectorAll('svg')) s.pauseAnimations()
       }, d)
     }

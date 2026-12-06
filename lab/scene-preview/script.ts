@@ -25,9 +25,15 @@ let working = false
 let ids: string[] = []
 let buds: BudTimes[] = []
 let lastEndAt = -Infinity
+let from: Level | undefined
+let changedAt: number | undefined
 const T0 = 1000 // the session clock when the script starts, in seconds
-const draws: { at: number; width: number; height: number; main: string; fx?: string }[] = []
+const draws: { at: number; width: number; height: number; layers: string[] }[] = []
 for (const c of CUES) {
+  if (c.level && c.level !== level) {
+    from = level
+    changedAt = T0 + c.at
+  }
   if (c.level) level = c.level
   if (c.working !== undefined) working = c.working
   if (c.spawn) ids = [...ids, ...c.spawn]
@@ -38,15 +44,15 @@ for (const c of CUES) {
   const now = T0 + c.at
   buds = track(buds, ids, now)
   const wide = buds.length > 0 || c.at - lastEndAt < 7
-  const s = scene({ level, isWorking: working, now, buds, more: moreOf(buds), wide, label: LABEL[level], ink: INK[level] })
+  const s = scene({ level, isWorking: working, now, buds, more: moreOf(buds), wide, label: LABEL[level], ink: INK[level], from, changedAt })
   draws.push({ at: c.at, ...s })
-  console.log(c.at, 'main', s.main.length, 'fx', s.fx?.length ?? 0)
+  console.log(c.at, s.layers.map(l => l.length))
 }
 // The box narrows 7 s after the last bud went home.
 if (lastEndAt > -Infinity && lastEndAt + 7 < END) {
   const now = T0 + lastEndAt + 7
   buds = track(buds, ids, now)
-  const s = scene({ level, isWorking: working, now, buds, more: 0, wide: false, label: LABEL[level], ink: INK[level] })
+  const s = scene({ level, isWorking: working, now, buds, more: 0, wide: false, label: LABEL[level], ink: INK[level], from, changedAt })
   draws.push({ at: lastEndAt + 7, ...s })
   draws.sort((a, b) => a.at - b.at)
 }
