@@ -20,30 +20,100 @@ const COLS = 23
 const ROWS = 12
 const CENTER = 12.5
 const STAND = 12
+const WIDE_COLS = 44 // the box while buds are out
 
 const level = atom({ plugin: 'super-sonnet', key: 'level' } as const, 'low' as Level)
-// True while a workflow runs: ultracode is xhigh effort with dynamic
-// workflows, and a running workflow is the part a mod can see.
 const kioken = atom({ plugin: 'super-sonnet', key: 'kioken' } as const, false)
-const WORKFLOW_GRACE = 45_000 // ms Kioken holds after a workflow's last sign of life
-let running = 0
+const agents = atom({ plugin: 'super-sonnet', key: 'agents' } as const, [] as string[])
+const wide = atom({ plugin: 'super-sonnet', key: 'wide' } as const, false)
+
+// ---- Kioken: shown while ultracode is on ----------------------------------
+//
+// Ultracode is a switch of its own, beside the effort level (Claude Code
+// 2.1.284 and later). A mod sees it three ways:
+// - the `ultracode` setting, which --settings, the SDK and the desktop app's
+//   control set for the session;
+// - the reminders the engine adds to the next request when it is switched on
+//   or off (`/effort ultracode`, the effort slider's toggle): the attachments
+//   `ultra_effort_enter` and `ultra_effort_exit`;
+// - the word "ultracode" in a prompt, which runs that one turn as a workflow
+//   (attachment `workflow_keyword_request`).
+const WORKFLOW_GRACE = 45_000 // ms a keyword turn's Kioken holds after its workflow's last sign of life
+let fromSetting = false // the `ultracode` setting, as last read
+let fromReminder: boolean | undefined // the engine's last enter or exit reminder, newer than the setting
+let keywordTurn = false // a prompt said "ultracode" and its turn is running
+let keywordArmed = false // that prompt's workflows count, until the next prompt
+let running = 0 // Workflow tool calls running
 let lastWorkflowAt = -Infinity
 
 async function syncKioken($: EngineInterface): Promise<void> {
-  const on = running > 0 || (await $.clock.now()) - lastWorkflowAt < WORKFLOW_GRACE
+  const keyword = keywordTurn || running > 0 || (await $.clock.now()) - lastWorkflowAt < WORKFLOW_GRACE
+  const on = (fromReminder ?? fromSetting) || (keywordArmed && keyword)
   if ((await read($, kioken)) !== on) await update($, kioken, () => on)
+}
+async function readUltracode($: EngineInterface): Promise<void> {
+  const layer: { ultracode?: unknown; effortLevel?: unknown } = await $.settings.read({ source: 'flag' })
+  const merged = await $.settings.read({ key: 'ultracode' })
+  // The SDK's `effortLevel: "ultracode"` is xhigh with ultracode on.
+  const on = merged === true || layer.ultracode === true || layer.effortLevel === 'ultracode'
+  if (on !== fromSetting) {
+    fromSetting = on
+    fromReminder = undefined // a changed setting is newer than any reminder
+  }
+}
+
+// ---- subagents, for the buds ----------------------------------------------
+//
+// An agent is running from its `agent.spawn` (or the start of a turn in its
+// loop, when a resumed subagent or a teammate picks up again) to the end of
+// that turn (`turn.complete` with its id) or its report (`agent.report`).
+// `$.agent.list()` is a safety net for an end no event told of.
+const MAX_AGENTS = 16
+const WIDE_GRACE = 7_000 // ms the box stays wide after the last agent ends, for the trip home
+const STALE = 30 * 60_000 // ms after which an agent never heard from again is let go
+const live = new Map<string, number>() // agent id, when it started
+let lastAgentEndAt = -Infinity
+
+async function publishAgents($: EngineInterface): Promise<void> {
+  const ids = [...live.keys()].slice(0, MAX_AGENTS)
+  const had = await read($, agents)
+  if (had.length !== ids.length || had.some((id, i) => id !== ids[i])) await update($, agents, () => ids)
+  const want = ids.length > 0 || (await $.clock.now()) - lastAgentEndAt < WIDE_GRACE
+  if ((await read($, wide)) !== want) await update($, wide, () => want)
+}
+async function agentStarted($: EngineInterface, id: string | undefined): Promise<void> {
+  if (!id || live.has(id)) return
+  live.set(id, await $.clock.now())
+  await publishAgents($)
+}
+async function agentEnded($: EngineInterface, id: string | undefined): Promise<void> {
+  if (!id || !live.delete(id)) return
+  lastAgentEndAt = await $.clock.now()
+  await publishAgents($)
+}
+async function sweepAgents($: EngineInterface): Promise<void> {
+  if (live.size === 0) return publishAgents($)
+  const now = await $.clock.now()
+  const listed = new Map((await $.agent.list()).map(a => [a.id, a.status]))
+  for (const [id, at] of live) {
+    const status = listed.get(id)
+    // A workflow's agents are not listed: only an agent the list shows as
+    // finished, or one silent for half an hour, is let go here.
+    const ended = status === 'completed' || status === 'failed' || status === 'killed' || status === 'idle'
+    if (ended || now - at > STALE) await agentEnded($, id)
+  }
+  await publishAgents($)
 }
 
 function asLevel(v: unknown): Level | undefined {
-  // An effort that names ultracode itself, should the app ever send one.
-  if (v === 'ultracode') return 'ultra'
-  return typeof v === 'string' && (LEVELS as readonly string[]).includes(v) ? (v as Level) : undefined
+  // An effort that names ultracode means xhigh, with ultracode on.
+  if (v === 'ultracode') return 'xhigh'
+  return typeof v === 'string' && (LEVELS as readonly string[]).includes(v) && v !== 'ultra' ? (v as Level) : undefined
 }
 
-// The form to draw: Kioken when ultracode is named, or while a workflow runs
-// at Extra or above.
+// The form to draw: Kioken while ultracode is on, at any effort.
 function formOf(now: Level, isKioken: boolean): Level {
-  return isKioken && (now === 'xhigh' || now === 'max') ? 'ultra' : now
+  return isKioken ? 'ultra' : now
 }
 
 // The effort the app's picker last named, so only a change of it counts: a
@@ -74,11 +144,20 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const fromEnv = asLevel(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')) ?? asLevel(await $.env.get('CLAUDE_EFFORT'))
     if (fromEnv) await update($, level, () => fromEnv)
+    // Kioken and the buds as an earlier version of this mod left them.
+    if ((await read($, level)) === 'ultra') await update($, level, () => 'xhigh' as Level)
+    live.clear()
+    await update($, agents, () => [] as string[])
     await sync($).catch(() => {})
+    await readUltracode($).catch(() => {})
+    await syncKioken($).catch(() => {})
     watch?.cancel()
     watch = $.clock.every(700, () => {
       void sync($).catch(() => {})
-      void syncKioken($).catch(() => {})
+      void readUltracode($)
+        .then(() => syncKioken($))
+        .catch(() => {})
+      void sweepAgents($).catch(() => {})
     })
     // The pane an earlier version of this mod opened.
     void $.ui.close({ id: 'super-saiyan' }).catch(() => {})
@@ -88,9 +167,41 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     await sync($).catch(() => {})
+    // A new prompt without the keyword ends the last keyword turn's hold.
+    keywordArmed = false
+    keywordTurn = false
 
     return next(e)
   })
+
+  // The engine's own word on ultracode, on the main conversation's requests.
+  on('prompt.attachment', { type: 'ultra_effort_enter' }, async ($, e, next) => {
+    if (!e.agentId) {
+      fromReminder = true
+      await syncKioken($).catch(() => {})
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('prompt.attachment', { type: 'ultra_effort_exit' }, async ($, e, next) => {
+    if (!e.agentId) {
+      fromReminder = false
+      await syncKioken($).catch(() => {})
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('prompt.attachment', { type: 'workflow_keyword_request' }, async ($, e, next) => {
+    if (!e.agentId) {
+      keywordArmed = true
+      keywordTurn = true
+      await syncKioken($).catch(() => {})
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'Workflow' }, async ($, e, next) => {
     running += 1
@@ -100,14 +211,39 @@ export const register: Register = on => {
     } finally {
       running -= 1
       lastWorkflowAt = await $.clock.now()
+      await syncKioken($).catch(() => {})
     }
   }).catch(($, e, next) => next(e))
 
+  // A subagent starts: a bud comes out of Clawd.
   on('agent.spawn', async ($, e, next) => {
-    if (e.workflow) {
-      lastWorkflowAt = await $.clock.now()
+    if (e.workflow) lastWorkflowAt = await $.clock.now()
+    const r = await next(e)
+    await agentStarted($, r.agentId ?? e.resume?.agentId).catch(() => {})
+
+    return r
+  }).catch(($, e, next) => next(e))
+
+  // A resumed subagent or a teammate picks up again: its bud comes back out.
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId) await agentStarted($, e.agentId).catch(() => {})
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // A subagent's run ends: its bud jumps back in.
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId) await agentEnded($, e.agentId).catch(() => {})
+    else if (keywordTurn) {
+      keywordTurn = false
       await syncKioken($).catch(() => {})
     }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('agent.report', async ($, e, next) => {
+    await agentEnded($, e.agentId).catch(() => {})
 
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -115,9 +251,7 @@ export const register: Register = on => {
   // Each request of the main conversation carries the effort it was sent with.
   on('turn.step', async function* ($, e, next) {
     const sent = e.agentId ? undefined : asLevel(e.effort)
-    const had = await read($, level)
-    // Ultracode's requests go out as xhigh: that does not end it.
-    if (sent && had !== sent && !(had === 'ultra' && sent === 'xhigh')) await update($, level, () => sent)
+    if (sent && (await read($, level)) !== sent) await update($, level, () => sent)
 
     return yield* next(e)
   })
@@ -136,10 +270,16 @@ export const register: Register = on => {
     const rows = Math.min(ROWS, e.props.floatRows)
     if (rows < 3) return next(e)
     const { Box, Client } = $.ui.resolve(e)
+    // While subagents run, the box grows to Clawd's left for their buds, as far
+    // as the pane allows; Clawd stays where he stands.
+    const room = Math.floor(e.props.floatColumns - STAND)
+    const cols = (await read($, wide)) ? Math.max(COLS, Math.min(WIDE_COLS, room)) : COLS
+    const center = CENTER + (cols - COLS)
+    const ids = await read($, agents)
 
     return (
       <Box width={0} height={1}>
-        <Box position="absolute" anchor="above" left={-(STAND + CENTER)} mono width={COLS} height={rows}>
+        <Box position="absolute" anchor="above" left={-(STAND + center)} mono width={cols} height={rows}>
           <Client
             key="clawd"
             module="./sprite.ts"
@@ -148,11 +288,12 @@ export const register: Register = on => {
               label,
               ink: INK[now],
               rows,
-              cols: COLS,
-              center: CENTER,
+              cols,
+              center,
               isWorking: e.props.isWorking,
+              agents: ids,
             }}
-            width={COLS}
+            width={cols}
             height={rows}
           />
         </Box>

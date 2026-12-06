@@ -1,7 +1,7 @@
 {
   "name": "super-sonnet",
-  "version": "1.0.2",
-  "description": "Clawd stands on the chat bar and powers up through Super Saiyan forms as the effort level rises",
+  "version": "1.1.0",
+  "description": "Clawd stands on the chat bar and powers up through Super Saiyan forms as the effort level rises, goes Kaioken for UltraCode, and buds off a little Clawd for each subagent",
   "types": "./types/index.d.ts",
   "license": "MIT"
 }
