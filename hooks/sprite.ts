@@ -19,7 +19,7 @@ const HALF = TICK / 2 // ms per half frame, while buds are out
 // The most boxes one drawing holds: a surface module's tree is cut off at
 // 100,000 characters, about 750 of these.
 const MAX_BOXES = 680
-const UC = 0.6 // one Clawd pixel, in columns
+const UC = 0.42 // one Clawd pixel, in columns
 const UL = UC / 2 // one Clawd pixel, in rows
 const FADE = 9 // frames one form takes to give way to the next
 const CELL = 0.5 // one cell of the app's frames, in Clawd pixels
@@ -653,15 +653,9 @@ const Sprite: ClientModule<Props> = (props, surface) => {
   const now = FORMS[rec.level]
   const was = FORMS[rec.from]
 
-  // The subagents' buds, dressed in the form's colours.
+  // The subagents' buds; their effects take the form's colour.
   const geo = { cx, ground }
-  const look: Look = {
-    tone: now.flame?.glow ?? now.halo?.color ?? '#ffcf8a',
-    rim: now.rim,
-    hair: now.hair,
-    tint: now.tint,
-    lit: now.flame ? 1 : now.halo ? 0.6 : 0,
-  }
+  const look: Look = { tone: now.flame?.glow ?? now.halo?.color ?? '#ffcf8a', lit: now.flame ? 1 : now.halo ? 0.6 : 0 }
   const buds = rec.buds
   syncAgents(buds, props.agents ?? [], still, geo)
   if (!still) stepBuds(buds, t, geo, look)
@@ -711,8 +705,8 @@ const Sprite: ClientModule<Props> = (props, surface) => {
 
   // The effort's name, at his feet and clear of the aura: on his left, or on
   // his right while buds use the ground on his left.
-  const right = props.center - 6.2
-  const at = isBusy(buds) ? Math.min(cols - props.label.length, props.center + 5.6) : right - props.label.length
+  const right = props.center - 4.4
+  const at = isBusy(buds) ? Math.min(cols - props.label.length, props.center + 4) : right - props.label.length
   out.push(
     Box({
       position: 'absolute',

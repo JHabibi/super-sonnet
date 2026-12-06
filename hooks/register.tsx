@@ -16,11 +16,11 @@ const INK: Record<Level, string> = {
 
 // The sprite's box, in character cells; which of its columns Clawd stands
 // on; and how far left of the message box's right edge that is.
-const COLS = 23
-const ROWS = 12
-const CENTER = 12.5
+const COLS = 17
+const ROWS = 10
+const CENTER = 9
 const STAND = 12
-const WIDE_COLS = 44 // the box while buds are out
+const WIDE_COLS = 31 // the box while buds are out
 
 const level = atom({ plugin: 'super-sonnet', key: 'level' } as const, 'low' as Level)
 const kioken = atom({ plugin: 'super-sonnet', key: 'kioken' } as const, false)

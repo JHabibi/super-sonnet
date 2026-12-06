@@ -1,17 +1,19 @@
 import { BOX, FRAMES } from './clawd-frames'
+import { type Effect, type EffectName, drawEffects, spawnEffect, stepEffects } from './fx'
 
-// Subagents as little Clawds. Each one swells out of Clawd's left arm, snaps
-// free and tumbles off to his left, lands with a puff of dust and opens its
-// own laptop. When its subagent finishes it packs up, hops, runs home, leaps
-// into his side and is absorbed: he gulps, and a ring and a burst of sparks in
-// his form's colour go off.
+// Subagents as little Clawds, plain ones, whatever form the big one is in.
+// Each one swells out of Clawd's left arm with a flash, snaps free and spins
+// off to his left, lands in a puff of dust and opens its own laptop. When its
+// subagent finishes it packs up, hops, runs home, leaps into his side and is
+// absorbed: he gulps, and a burst of light in his form's colour goes off.
+// The flash, the dust and the burst are pixelfx effects (see fx.ts).
 //
 // Everything here is in Clawd pixels (see sprite.ts), simulated in fixed steps
 // so that it plays the same at any frame rate.
 
 export type Put = (x: number, y: number, w: number, h: number, color: string) => void
 export type Pose = { dx: number; sx: number; sy: number; flash: number }
-export type Look = { tone: string; rim?: string; hair?: { main: string; shade: string }; tint?: string; lit: number }
+export type Look = { tone: string; lit: number }
 
 type State = 'queued' | 'emerge' | 'fly' | 'land' | 'work' | 'pack' | 'hop' | 'run' | 'leap' | 'gone'
 type Bud = {
@@ -37,6 +39,7 @@ export type Buds = {
   puffs: Puff[]
   rings: Ring[]
   kicks: Kick[]
+  fx: Effect[]
   t: number
   nextSpawnAt: number
   nextLeapAt: number
@@ -116,10 +119,10 @@ function rectsOf(frame: number): Rect[] {
 }
 
 export function makeBuds(): Buds {
-  return { list: [], puffs: [], rings: [], kicks: [], t: 0, nextSpawnAt: 0, nextLeapAt: 0, rnd: 1 }
+  return { list: [], puffs: [], rings: [], kicks: [], fx: [], t: 0, nextSpawnAt: 0, nextLeapAt: 0, rnd: 1 }
 }
 
-export const isBusy = (w: Buds) => w.list.length > 0 || w.puffs.length > 0 || w.rings.length > 0 || w.kicks.length > 0
+export const isBusy = (w: Buds) => w.list.length > 0 || w.puffs.length > 0 || w.rings.length > 0 || w.kicks.length > 0 || w.fx.length > 0
 
 // Where things stand, from where Clawd stands.
 type Geo = { cx: number; ground: number }
@@ -177,6 +180,20 @@ function sparks(w: Buds, x: number, y: number, n: number, color: string, speed: 
   }
 }
 
+// pixelfx effects cost boxes, so a few run at once: past that, a small one is
+// skipped (and plain sparks stand in), and the homecoming burst bumps the oldest.
+const MAX_FX = 2
+// An effect's ramp in the form's colour, dark to white.
+const rampOf = (tone: string) => [mix(tone, '#000000', 0.75), mix(tone, '#000000', 0.4), tone, mix(tone, '#ffffff', 0.45), '#ffffff']
+function effect(w: Buds, name: EffectName, x: number, y: number, px: number, step: number, tone: string | undefined, must = false): boolean {
+  if (w.fx.length >= MAX_FX) {
+    if (!must) return false
+    w.fx.shift()
+  }
+  w.fx.push(spawnEffect(name, x, y, px, step, tone ? { palette: rampOf(tone) } : {}))
+  return true
+}
+
 function set(b: Bud, s: State, t: number) {
   b.state = s
   b.at = t
@@ -219,8 +236,7 @@ function tick(w: Buds, t: number, g: Geo, look: Look) {
           b.fromX = b.x
           b.fromY = b.y
           w.kicks.push({ at: t, kind: 'spit' })
-          sparks(w, b.x + 0.8, b.y - 1.6, 9, spark, 9)
-          w.rings.push({ x: b.x + 1.2, y: b.y - 1.2, age: 0, life: 0.32, reach: 3.2 })
+          if (!effect(w, 'poof', b.x + 0.8, b.y + 1.2, 0.11, 4, undefined)) sparks(w, b.x + 0.8, b.y - 1.6, 9, spark, 9)
         }
         break
       }
@@ -277,8 +293,8 @@ function tick(w: Buds, t: number, g: Geo, look: Look) {
           set(b, 'gone', t)
           // The end: he gulps, a ring goes out and sparks fly.
           w.kicks.push({ at: t, kind: 'gulp' })
-          w.rings.push({ x: g.cx - 1, y: g.ground - 4.6, age: 0, life: 0.5, reach: 9 })
-          sparks(w, side.x + 1, side.y, 16, spark, 13)
+          effect(w, 'hitSpark', side.x + 0.5, side.y + 1, 0.3, 3, look.tone, true)
+          sparks(w, side.x + 1, side.y, 8, spark, 11)
         }
         break
       }
@@ -321,6 +337,7 @@ function tick(w: Buds, t: number, g: Geo, look: Look) {
     if (r.age >= r.life) w.rings.splice(j, 1)
   }
   w.kicks = w.kicks.filter(k => t - k.at < 1)
+  w.fx = stepEffects(w.fx, dt)
 }
 
 // How Clawd himself moves: he leans away as one swells out, recoils as he
@@ -354,7 +371,7 @@ export function poseOf(w: Buds): Pose {
 
 // One little Clawd, feet at (x, y): its frame scaled, squashed, mirrored and
 // turned in quarter turns about its middle.
-function drawBud(put: Put, frame: number, x: number, y: number, size: number, sx: number, sy: number, quarter: number, ink: string[], hair: Look['hair']) {
+function drawBud(put: Put, frame: number, x: number, y: number, size: number, sx: number, sy: number, quarter: number, ink: string[]) {
   const c = CELL * size
   const half = (BOX.height - 7) * c * 0.5 // the middle of its body, above the feet
   const q = ((quarter % 4) + 4) % 4
@@ -384,32 +401,13 @@ function drawBud(put: Put, frame: number, x: number, y: number, size: number, sx
     if (!color) continue
     place((fx - 15) * c, (fy - BOX.height) * c, fw * c, fh * c, color)
   }
-  if (!hair) return
-  // A tuft of the big one's hair: three pointed spikes on its crown, each
-  // built up in steps like his, the middle one tallest.
-  const crown = (7 - BOX.height) * c
-  place(-7 * c, crown - c, 14 * c, 1.4 * c, hair.shade)
-  for (const [at, tall, lean, color] of [
-    [-4.2, 4.6, -1.1, hair.shade],
-    [4.2, 4.6, 1.1, hair.shade],
-    [0, 6.6, 0.3, hair.main],
-  ] as const) {
-    for (let j = 0; j < 2; j++) {
-      const wide = j ? 1.8 : 4.4
-      const h = tall / 2
-      place((at + lean * j - wide / 2) * c, crown - (j + 1) * h * c, wide * c, h * c + 0.05, color)
-    }
-  }
 }
 
 // Draws the buds, their dust and sparks. `back` draws the row behind Clawd.
 export function drawBuds(put: Put, w: Buds, g: Geo, look: Look, still: boolean, layer: 'back' | 'front') {
   const t = w.t
   const side = sideOf(g)
-  const rim = look.rim ? mix('#d97757', look.rim, 0.6) : INK[5] ?? ''
   const base = [...INK]
-  base[5] = rim
-  if (look.tint) for (const i of [1, 2, 5]) base[i] = mix(base[i] ?? '', look.tint, 0.3)
   const dim = base.map(c => (c ? mix(c, '#3b2a24', 0.28) : c))
 
   for (const b of w.list) {
@@ -481,7 +479,7 @@ export function drawBuds(put: Put, w: Buds, g: Geo, look: Look, still: boolean, 
       sx = sy = 1
       quarter = 0
     }
-    drawBud(put, frame, b.x, b.y, size, sx, sy, quarter, isBack ? dim : base, look.hair)
+    drawBud(put, frame, b.x, b.y, size, sx, sy, quarter, isBack ? dim : base)
     // A working bud's laptop glows now and then in the form's colour.
     if (!still && b.state === 'work' && look.lit > 0 && u > 0.8) {
       const ph = (t * 1.3 + b.seed * 5) % 2.2
@@ -508,6 +506,7 @@ export function drawBuds(put: Put, w: Buds, g: Geo, look: Look, still: boolean, 
       put(px - s / 2, py - s / 2, s, s, alpha(i % 2 ? look.tone : '#ffffff', a))
     }
   }
+  drawEffects(put, w.fx)
   for (const p of w.puffs) {
     const k = p.age / p.life
     const s = p.spark ? p.size * (1 - k * 0.6) : p.size * (1 + k * 1.4)

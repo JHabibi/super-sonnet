@@ -37,7 +37,7 @@ claude plugin install super-sonnet --marketplace JHabibi/super-sonnet
 </p>
 
 - **Kaioken for UltraCode.** Turn UltraCode on (`/effort ultracode`, the effort slider's toggle, or the `ultracode` setting) and Clawd goes red at any effort level: crimson aura, a beam, cracks in the ground. Typing the word "ultracode" in a prompt holds the form for that turn and its workflow. Switching UltraCode off brings back the form for your effort level.
-- **A bud for every subagent.** When a subagent starts, or a resumed one picks up again, a little Clawd swells out of the big one's arm, flips off to his left and opens a laptop. When its run ends it packs up, runs home and leaps back in, and Clawd gulps it down with a flash and a ring of sparks. Six fit on screen; a count shows the rest.
+- **A bud for every subagent.** When a subagent starts, or a resumed one picks up again, a plain little Clawd pops out of the big one's arm in a puff of smoke, flips off to his left and opens a laptop. When its run ends it packs up, runs home and leaps back in, and Clawd gulps it down with a flash and a burst of sparks in his form's colour. Six fit on screen; a count shows the rest. The smoke puff and the burst are [pixelfx](https://github.com/patch-gg/pixelfx) effects, drawn in the same boxes as the rest of the sprite.
 
 ## 🧠 Good to know
 
@@ -58,13 +58,15 @@ claude plugin test .
 | `hooks/register.tsx` | Reads the effort level and UltraCode, follows subagents, and places Clawd beside the prompt |
 | `hooks/sprite.ts` | Draws Clawd, the hair, the aura, the sparks and the lightning |
 | `hooks/buds.ts` | The little Clawds that bud off for subagents |
+| `hooks/fx.ts` | Plays pixelfx effects and turns their pixels into boxes |
 | `hooks/clawd-frames.ts` | Clawd's animation frames |
+| `vendor/pixelfx/` | [pixelfx](https://github.com/patch-gg/pixelfx), a pixel art effects library, copied in (see its README) |
 
 ## 📜 Credits and licence
 
 The code is MIT licensed (see [`LICENSE`](LICENSE)).
 
-Clawd and his animation frames are Anthropic's artwork, taken from the Claude desktop app, and are not covered by that licence. This is an unofficial fan mod, not affiliated with or endorsed by Anthropic. The Super Saiyan look is a homage to Dragon Ball, which belongs to its own rights holders.
+Clawd and his animation frames are Anthropic's artwork, taken from the Claude desktop app, and are not covered by that licence. This is an unofficial fan mod, not affiliated with or endorsed by Anthropic. `vendor/pixelfx` is Patch's pixelfx, under its own MIT licence and notices (`vendor/pixelfx/LICENSE`, `vendor/pixelfx/NOTICE.md`). The Super Saiyan look is a homage to Dragon Ball, which belongs to its own rights holders.
 
 <p align="center">
   <img src="media/try-it.png" alt="Try it now: github.com/JHabibi/super-sonnet" width="720" />
