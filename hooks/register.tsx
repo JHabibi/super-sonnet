@@ -62,6 +62,10 @@ async function readUltracode($: EngineInterface): Promise<void> {
 // that turn (`turn.complete` with its id) or its report (`agent.report`).
 // `$.agent.list()` is a safety net for an end no event told of.
 const MAX_AGENTS = 16
+// The page behind the chat, as the theme names it, and how many cells the
+// band's row reaches past each side of the desktop's grey plate to cover it.
+const PAGE = 'surface-0'
+const PLATE_SIDE = 2
 const WIDE_GRACE = 7_000 // ms the box stays wide after the last agent ends, for the trip home
 const STALE = 30 * 60_000 // ms after which an agent never heard from again is let go
 const live = new Map<string, number>() // agent id, when it started
@@ -294,8 +298,20 @@ export const register: Register = on => {
 
     const [base, ...over] = drawn.layers
 
+    // The desktop app wraps every mod's band row in a grey plate (padding about
+    // 10 px a side, 13 px above and below) that no prop turns off yet
+    // (anthropics/claude-code#99424). The row paints the page's own colour and
+    // reaches out over the plate's sides, so Clawd stands on the page rather
+    // than in a box. The band clips its rows top and bottom, so a thin strip of
+    // plate may still show there until the app lets a mod drop it.
     return (
-      <Box flexDirection="row" justifyContent="flex-end">
+      <Box
+        flexDirection="row"
+        justifyContent="flex-end"
+        backgroundColor={PAGE}
+        marginX={-PLATE_SIDE}
+        paddingX={PLATE_SIDE}
+      >
         <Box position="relative">
           <Svg source={base ?? ''} alt={alt} width={drawn.width} height={drawn.height} />
           {over.map((layer, i) => (

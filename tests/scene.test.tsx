@@ -40,6 +40,11 @@ test('Clawd plays above the prompt at every effort level', async ($, on) => {
     expect(main).toContain(`>${level === 'xhigh' ? 'EXTRA' : level.toUpperCase()}</text>`)
     expect(main.length).toBeLessThan(SVG_MAX)
     expect(fx).toBeUndefined()
+    // The row paints the page's colour out over the sides of the app's grey plate.
+    const row = (await ui.findAll({ type: 'Box' }))[0]
+    expect(row.props.backgroundColor).toBe('surface-0')
+    expect(row.props.marginX).toBeLessThan(0)
+    expect(row.props.paddingX).toBe(-row.props.marginX)
     await ui.unmount()
   }
 })
