@@ -145,11 +145,12 @@ async function sync($: EngineInterface): Promise<void> {
 }
 
 export const register: Register = (on, options) => {
-  // Where Clawd stands in the desktop app. "smooth" (the default): the Pixi.js
-  // frames in the band just above the message box, which the app always sets
-  // on a grey plate (anthropics/claude-code#99424). "prompt bar": floating on
-  // the message box's top edge with nothing behind him, drawn in boxes.
-  const smooth = options.placement !== 'prompt bar'
+  // Where Clawd stands in the desktop app. "prompt bar" (the default): floating
+  // on the message box's top edge, where nothing is painted behind him, his
+  // auras the Pixi.js frames cut into squares (sprite.ts). "smooth": the
+  // Pixi.js pictures in the band just above the message box, which the app
+  // always sets on a grey plate (anthropics/claude-code#99424).
+  const smooth = options.placement === 'smooth'
 
   on('session.start', async ($, e, next) => {
     const fromEnv = asLevel(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')) ?? asLevel(await $.env.get('CLAUDE_EFFORT'))
