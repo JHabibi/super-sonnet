@@ -12,6 +12,8 @@ const CELL = {
   props: { maxColumns: 20, floatRows: 14, floatColumns: 120, isWorking: true, view: {} },
 } as const
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const
+// The smooth placement: the Pixi.js scene in the band above the prompt.
+const SMOOTH = { options: { placement: 'smooth' } }
 const SVG_MAX = 131072 // the most an Svg's source may hold
 
 function held(on: any, value: Record<string, unknown>) {
@@ -25,7 +27,7 @@ async function sources(ui: any) {
   return { all, aura: find('spixi_behind_'), main: find('sbody_') ?? '', fx: find('sfx_') }
 }
 
-test('Clawd plays above the prompt at every effort level', async ($, on) => {
+test('Clawd plays above the prompt at every effort level', SMOOTH, async ($, on) => {
   const value: Record<string, unknown> = { agents: [] }
   held(on, value)
   for (const level of LEVELS) {
@@ -49,7 +51,7 @@ test('Clawd plays above the prompt at every effort level', async ($, on) => {
   }
 })
 
-test('ultracode turns Clawd Kioken at any effort', async ($, on) => {
+test('ultracode turns Clawd Kioken at any effort', SMOOTH, async ($, on) => {
   const value: Record<string, unknown> = { agents: [] }
   held(on, value)
   for (const [level, kioken, label] of [
@@ -66,7 +68,7 @@ test('ultracode turns Clawd Kioken at any effort', async ($, on) => {
   }
 })
 
-test('subagents bud out with a puff of smoke, and the rest are counted', async ($, on) => {
+test('subagents bud out with a puff of smoke, and the rest are counted', SMOOTH, async ($, on) => {
   const value: Record<string, unknown> = { level: 'ultra', kioken: true, agents: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'], wide: true }
   held(on, value)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -81,7 +83,7 @@ test('subagents bud out with a puff of smoke, and the rest are counted', async (
   await ui.unmount()
 })
 
-test('a bud that finishes runs home into a hit spark', async ($, on) => {
+test('a bud that finishes runs home into a hit spark', SMOOTH, async ($, on) => {
   const value: Record<string, unknown> = { level: 'high', agents: ['a'], wide: true }
   held(on, value)
   let ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -96,7 +98,7 @@ test('a bud that finishes runs home into a hit spark', async ($, on) => {
   await ui.unmount()
 })
 
-test('a terminal gets the name alone', async ($, on) => {
+test('a terminal gets the name alone', SMOOTH, async ($, on) => {
   held(on, { level: 'high', agents: [] })
   const ui = await $.ui.mount({ ...CELL, surface: 'terminal' })
   expect((await ui.find({ type: 'Text' }))?.text).toBe('HIGH')

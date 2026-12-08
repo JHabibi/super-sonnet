@@ -30,7 +30,7 @@ claude plugin install super-sonnet --marketplace JHabibi/super-sonnet
   <img src="media/forms.gif" alt="Clawd's six forms side by side, Low, Medium, High, Extra, Max and Ultra, each with its own animated flame aura" width="100%" />
 </p>
 
-In the desktop app Clawd stands just above the message box. His auras, embers, lightning and power-up bursts are frames rendered from a Pixi.js remake (shader flame, bloom, particles), played as an animated picture.
+In the desktop app Clawd stands on the message box's top edge with nothing behind him, drawn in crisp pixel blocks. Set the mod's `placement` option to `smooth` for the Pixi.js remake instead (shader flame, bloom, particles, played as an animated picture in the band above the message box). The desktop app always sets that band on a grey plate, so the smooth look comes with a grey panel behind Clawd until the app lets a mod drop it ([anthropics/claude-code#99424](https://github.com/anthropics/claude-code/issues/99424)).
 
 ## 🟥 Kaioken and subagent buds
 
@@ -43,7 +43,7 @@ In the desktop app Clawd stands just above the message box. His auras, embers, l
 
 ## 🧠 Good to know
 
-- **Desktop app only.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab, in the band above the message box. A terminal session shows just the effort's name, in colour.
+- **Desktop app only.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab, on the message box (or, with `placement: smooth`, in the band above it). A terminal session shows just the effort's name, in colour.
 - **Light on the app.** Every frame is baked into the mod as picture sheets, and the app plays them itself. The mod redraws only when something changes: the effort level, UltraCode, or a subagent starting or ending.
 - **Tweakable.** Size and position are constants at the top of `hooks/scene.ts`. To change a look, edit the Pixi.js remake (`lab/pixi-preview`) or the sprite (`hooks/sprite.ts`) and bake again (`lab/bake/bake.ts` has the steps).
 

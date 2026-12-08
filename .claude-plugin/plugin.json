@@ -1,7 +1,19 @@
 {
   "name": "super-sonnet",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Clawd stands on the chat bar and powers up through Super Saiyan forms as the effort level rises, goes Kaioken for UltraCode, and buds off a little Clawd for each subagent",
   "types": "./types/index.d.ts",
-  "license": "MIT"
+  "license": "MIT",
+  "userConfig": {
+    "placement": {
+      "type": "string",
+      "title": "Where Clawd stands",
+      "description": "prompt bar: on the message box with nothing behind him, drawn in blocks. smooth: the Pixi.js animations, in the band above the message box, which the desktop app sets on a grey plate.",
+      "default": "prompt bar",
+      "options": [
+        "prompt bar",
+        "smooth"
+      ]
+    }
+  }
 }

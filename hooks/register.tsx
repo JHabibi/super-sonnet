@@ -62,6 +62,13 @@ async function readUltracode($: EngineInterface): Promise<void> {
 // that turn (`turn.complete` with its id) or its report (`agent.report`).
 // `$.agent.list()` is a safety net for an end no event told of.
 const MAX_AGENTS = 16
+// Clawd's box on the prompt bar, in cells: the sprite's width and height,
+// where he stands in it, and how far left of the prompt's right edge.
+const COLS = 17
+const ROWS = 10
+const CENTER = 9
+const STAND = 12
+const WIDE_COLS = 31 // the box while buds are out
 // The page behind the chat, as the theme names it, and how many cells the
 // band's row reaches past each side of the desktop's grey plate to cover it.
 const PAGE = 'surface-0'
@@ -137,7 +144,13 @@ async function sync($: EngineInterface): Promise<void> {
   if ((await read($, level)) !== picked) await update($, level, () => picked)
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  // Where Clawd stands in the desktop app. "prompt bar" (the default): on the
+  // message box's top edge with nothing behind him, drawn in boxes. "smooth":
+  // the Pixi.js frames in the band above the message box, which the app always
+  // sets on a grey plate (anthropics/claude-code#99424).
+  const smooth = options.placement === 'smooth'
+
   on('session.start', async ($, e, next) => {
     const fromEnv = asLevel(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')) ?? asLevel(await $.env.get('CLAUDE_EFFORT'))
     if (fromEnv) await update($, level, () => fromEnv)
@@ -253,26 +266,64 @@ export const register: Register = on => {
     return yield* next(e)
   })
 
-  // The terminal: the effort's name beside the prompt, in its color. The
-  // desktop app draws Clawd in the band above the message box instead (below).
+  // Beside the prompt. The terminal gets the effort's name in its color. The
+  // desktop app gets Clawd floating on the message box's top edge: a Box
+  // floating from this cell draws nothing behind him, unlike the band above
+  // the message box, which the app sets on a grey plate.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
-    if (e.surface === 'desktop') return next(e)
     const now = formOf(await read($, level), await read($, kioken))
     const label = LABEL[now]
-    const { Text } = $.ui.resolve(e)
 
-    return e.props.maxColumns < label.length ? next(e) : <Text color={INK[now]}>{label}</Text>
+    if (e.surface !== 'desktop') {
+      const { Text } = $.ui.resolve(e)
+
+      return e.props.maxColumns < label.length ? next(e) : <Text color={INK[now]}>{label}</Text>
+    }
+    if (smooth) return next(e)
+
+    const rows = Math.min(ROWS, e.props.floatRows)
+    if (rows < 3) return next(e)
+    const { Box, Client } = $.ui.resolve(e)
+    // While subagents run, the box grows to Clawd's left for their buds, as far
+    // as the pane allows; Clawd stays where he stands.
+    const room = Math.floor(e.props.floatColumns - STAND)
+    const cols = (await read($, wide)) ? Math.max(COLS, Math.min(WIDE_COLS, room)) : COLS
+    const center = CENTER + (cols - COLS)
+    const ids = await read($, agents)
+
+    return (
+      <Box width={0} height={1}>
+        <Box position="absolute" anchor="above" left={-(STAND + center)} mono width={cols} height={rows}>
+          <Client
+            key="clawd"
+            module="./sprite.ts"
+            props={{
+              level: now,
+              label,
+              ink: INK[now],
+              rows,
+              cols,
+              center,
+              isWorking: e.props.isWorking,
+              agents: ids,
+            }}
+            width={cols}
+            height={rows}
+          />
+        </Box>
+      </Box>
+    )
   })
 
-  // Clawd in the desktop app: an animated picture above the message box, its
-  // frames and pixelfx effects baked in (scene.ts), drawn again as his form
-  // changes or a subagent starts or ends.
+  // With placement "smooth": Clawd as an animated picture above the message
+  // box, its frames and pixelfx effects baked in (scene.ts), drawn again as
+  // his form changes or a subagent starts or ends.
   let buds: BudTimes[] = []
   let shown: Level | undefined
   let from: Level | undefined
   let changedAt: number | undefined
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.surface !== 'desktop' || e.props.hasSurvey) return next(e)
+    if (!smooth || e.surface !== 'desktop' || e.props.hasSurvey) return next(e)
     const now = (await $.clock.now()) / 1000
     const form = formOf(await read($, level), await read($, kioken))
     if (form !== shown) {

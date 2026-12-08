@@ -522,7 +522,11 @@ export const surgeOf = (form: Form, t: number) => (form.pulse ? Math.exp(-fract(
 function drawKiokenBehind(put: Put, form: Form, k: number, cx: number, ground: number, t: number, col = 0.5) {
   const glow = form.flame?.glow ?? '#ff2448'
   const surge = surgeOf(form, t)
-  drawEllipse(put, cx, ground - 9, 19, 21, ground, glow, (0.07 + 0.05 * surge) * k, col * 2)
+  // The wash in three soft steps that thin out well inside the box, so no hard
+  // edge of red shows where the box ends.
+  for (const [rx, ry] of [[14, 17], [11, 14], [8, 11]] as const) {
+    drawEllipse(put, cx, ground - 7, rx, ry, ground, glow, (0.03 + 0.02 * surge) * k, col * 2)
+  }
   if (form.quake) drawEllipse(put, cx, ground, 15 * (1 + 0.15 * surge), 1.4, ground, form.quake, (0.15 + 0.25 * surge) * k, col)
   if (!form.beam) return
   const half = 3 * (1 + 0.6 * surge) * (0.92 + 0.08 * Math.sin(t * 31))
