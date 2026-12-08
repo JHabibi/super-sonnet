@@ -8,11 +8,11 @@
     "placement": {
       "type": "string",
       "title": "Where Clawd stands",
-      "description": "prompt bar: on the message box with nothing behind him, drawn in blocks. smooth: the Pixi.js animations, in the band above the message box, which the desktop app sets on a grey plate.",
-      "default": "prompt bar",
+      "description": "smooth (default): the Pixi.js animations and buds just above the message box, in the band the desktop app sets on a grey plate; the mod paints over the plate's sides. prompt bar: on the message box with nothing behind him, drawn in blocks.",
+      "default": "smooth",
       "options": [
-        "prompt bar",
-        "smooth"
+        "smooth",
+        "prompt bar"
       ]
     }
   }
