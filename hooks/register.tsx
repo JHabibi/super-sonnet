@@ -69,10 +69,12 @@ const ROWS = 10
 const CENTER = 9
 const STAND = 12
 const WIDE_COLS = 31 // the box while buds are out
-// The page behind the chat, as the theme names it, and how many cells the
-// band's row reaches past each side of the desktop's grey plate to cover it.
+// The page behind the chat, as the theme names it, and how far the band's
+// row reaches past the desktop's grey plate to cover it: cells at each side,
+// rows above and below.
 const PAGE = 'surface-0'
-const PLATE_SIDE = 2
+const PLATE_SIDE = 1
+const PLATE_REACH = 2
 const WIDE_GRACE = 7_000 // ms the box stays wide after the last agent ends, for the trip home
 const STALE = 30 * 60_000 // ms after which an agent never heard from again is let go
 const live = new Map<string, number>() // agent id, when it started
@@ -145,12 +147,11 @@ async function sync($: EngineInterface): Promise<void> {
 }
 
 export const register: Register = (on, options) => {
-  // Where Clawd stands in the desktop app. "prompt bar" (the default): floating
-  // on the message box's top edge, where nothing is painted behind him, his
-  // auras the Pixi.js frames cut into squares (sprite.ts). "smooth": the
-  // Pixi.js pictures in the band just above the message box, which the app
-  // always sets on a grey plate (anthropics/claude-code#99424).
-  const smooth = options.placement === 'smooth'
+  // Where Clawd stands in the desktop app. "smooth" (the default): the
+  // Pixi.js pictures in the band just above the message box, with the app's
+  // grey plate painted over (below). "prompt bar": floating on the message
+  // box's top edge, his auras the Pixi.js frames cut into squares (sprite.ts).
+  const smooth = options.placement !== 'prompt bar'
 
   on('session.start', async ($, e, next) => {
     const fromEnv = asLevel(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')) ?? asLevel(await $.env.get('CLAUDE_EFFORT'))
@@ -348,25 +349,22 @@ export const register: Register = (on, options) => {
     const { Box, Svg } = $.ui.resolve(e)
     const alt = `Clawd, ${LABEL[form].toLowerCase()} effort`
 
-    const [base, ...over] = drawn.layers
-
     // The desktop app wraps every mod's band row in a grey plate (padding about
     // 10 px a side, 13 px above and below) that no prop turns off yet
-    // (anthropics/claude-code#99424). The row paints the page's own colour and
-    // reaches out over the plate's sides, so Clawd stands on the page rather
-    // than in a box. The band clips its rows top and bottom, so a thin strip of
-    // plate may still show there until the app lets a mod drop it.
+    // (anthropics/claude-code#99424). Habibi's workaround from that issue:
+    // marginX={-1} with no width stretches the row over the plate's sides, and
+    // an absolute layer reaching two rows past the top and bottom paints the
+    // page's colour over the rest, so the plate is gone. An absolute layer
+    // paints over what flows, so the pictures sit in absolute boxes after it,
+    // and a blank picture of their size in the flow keeps the row's height.
+    // This leans on behaviour the app does not promise; an update can undo it.
+    const blank = `<svg xmlns="http://www.w3.org/2000/svg" width="${drawn.width}" height="${drawn.height}"/>`
     return (
-      <Box
-        flexDirection="row"
-        justifyContent="flex-end"
-        backgroundColor={PAGE}
-        marginX={-PLATE_SIDE}
-        paddingX={PLATE_SIDE}
-      >
-        <Box position="relative">
-          <Svg source={base ?? ''} alt={alt} width={drawn.width} height={drawn.height} />
-          {over.map((layer, i) => (
+      <Box marginX={-PLATE_SIDE} flexDirection="row" justifyContent="flex-end" backgroundColor={PAGE}>
+        <Box position="absolute" top={-PLATE_REACH} bottom={-PLATE_REACH} left={0} right={0} backgroundColor={PAGE} />
+        <Box position="relative" marginRight={PLATE_SIDE}>
+          <Svg source={blank} alt={alt} width={drawn.width} height={drawn.height} />
+          {drawn.layers.map((layer, i) => (
             <Box key={`layer${i}`} position="absolute" top={0} left={0}>
               <Svg source={layer} alt=" " width={drawn.width} height={drawn.height} />
             </Box>

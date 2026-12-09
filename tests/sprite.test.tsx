@@ -6,9 +6,11 @@ const CELL = {
   props: { maxColumns: 20, floatRows: 14, floatColumns: 120, isWorking: true, view: {} },
 } as const
 
+// The placement that floats Clawd on the prompt bar in boxes.
+const BAR = { options: { placement: 'prompt bar' } }
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const
 
-test('Clawd draws beside the prompt at every effort level', async ($, on) => {
+test('Clawd draws beside the prompt at every effort level', BAR, async ($, on) => {
   // The effort level the mod last saw, as the session's state holds it.
   let held = { value: 'low', version: 0 }
   on('state.get', (_$, e) => ({ value: e.key === 'level' ? held : { value: e.key === 'agents' ? [] : false, version: 1 } }))
@@ -32,7 +34,7 @@ test('Clawd draws beside the prompt at every effort level', async ($, on) => {
   }
 })
 
-test('ultracode turns Clawd Kioken at any effort', async ($, on) => {
+test('ultracode turns Clawd Kioken at any effort', BAR, async ($, on) => {
   let held: { level: string; kioken: boolean } = { level: 'low', kioken: false }
   let version = 0
   on('state.get', (_$, e) => ({ value: { value: e.key === 'level' ? held.level : e.key === 'kioken' ? held.kioken : e.key === 'agents' ? [] : false, version } }))
@@ -51,7 +53,7 @@ test('ultracode turns Clawd Kioken at any effort', async ($, on) => {
   }
 })
 
-test('subagents bud out beside Clawd in a wider box', async ($, on) => {
+test('subagents bud out beside Clawd in a wider box', BAR, async ($, on) => {
   const agents = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']
   const value: Record<string, unknown> = { level: 'ultra', kioken: true, agents, wide: true }
   on('state.get', (_$, e) => ({ value: { value: value[e.key] ?? false, version: 1 } }))
@@ -63,7 +65,7 @@ test('subagents bud out beside Clawd in a wider box', async ($, on) => {
   await ui.unmount()
 })
 
-test('a terminal gets the name alone', async ($, on) => {
+test('a terminal gets the name alone', BAR, async ($, on) => {
   on('state.get', (_$, e) => ({ value: { value: e.key === 'level' ? 'high' : e.key === 'agents' ? [] : false, version: 1 } }))
   const ui = await $.ui.mount({ ...CELL, surface: 'terminal' })
 
@@ -71,7 +73,7 @@ test('a terminal gets the name alone', async ($, on) => {
   await ui.unmount()
 })
 
-test('on desktop Clawd floats on the prompt bar, and the band stays empty', async ($, on) => {
+test('on desktop Clawd floats on the prompt bar, and the band stays empty', BAR, async ($, on) => {
   on('state.get', (_$, e) => ({ value: { value: e.key === 'level' ? 'high' : e.key === 'agents' ? [] : false, version: 1 } }))
   const cell = await $.ui.mount({ ...CELL, surface: 'desktop' })
   // A floating Box with nothing behind it, where the band's grey plate is.

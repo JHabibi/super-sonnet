@@ -30,7 +30,7 @@ claude plugin install super-sonnet --marketplace JHabibi/super-sonnet
   <img src="media/forms.gif" alt="Clawd's six forms side by side, Low, Medium, High, Extra, Max and Ultra, each with its own animated flame aura" width="100%" />
 </p>
 
-In the desktop app Clawd stands on the message box's top edge with nothing behind him. His auras, embers, lightning and power-up bursts are frames rendered from a Pixi.js remake (shader flame, bloom, particles), cut into fine translucent squares, since that spot takes only boxes. Set the mod's `placement` option to `smooth` to play the Pixi.js frames as full pictures instead, in the band above the message box; the desktop app sets that band on a grey plate, and a mod can't turn it off yet ([anthropics/claude-code#99424](https://github.com/anthropics/claude-code/issues/99424)).
+In the desktop app Clawd stands just above the message box. His auras, embers, lightning and power-up bursts are frames rendered from a Pixi.js remake (shader flame, bloom, particles), played as an animated picture. The desktop app sets a mod's pictures there on a grey plate; the mod paints the page's own colour over it, a workaround from [anthropics/claude-code#99424](https://github.com/anthropics/claude-code/issues/99424) that relies on layout the app does not promise, so an app update could bring the plate back. Set the mod's `placement` option to `prompt bar` to have Clawd stand on the message box instead, with the same frames cut into fine squares.
 
 ## 🟥 Kaioken and subagent buds
 
@@ -43,7 +43,7 @@ In the desktop app Clawd stands on the message box's top edge with nothing behin
 
 ## 🧠 Good to know
 
-- **Desktop app only.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab, on the message box (or just above it, with `placement: smooth`). A terminal session shows just the effort's name, in colour.
+- **Desktop app only.** Clawd, his forms and the transitions draw in the Claude desktop app's Code tab, just above the message box (or on it, with `placement: prompt bar`). A terminal session shows just the effort's name, in colour.
 - **Light on the app.** Every frame is baked into the mod as picture sheets, and the app plays them itself. The mod redraws only when something changes: the effort level, UltraCode, or a subagent starting or ending.
 - **Tweakable.** Size and position are constants at the top of `hooks/scene.ts`. To change a look, edit the Pixi.js remake (`lab/pixi-preview`) or the sprite (`hooks/sprite.ts`) and bake again (`lab/bake/bake.ts` has the steps).
 
