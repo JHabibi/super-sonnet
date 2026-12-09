@@ -49,7 +49,9 @@ test('Clawd plays above the prompt at every effort level', async ($, on) => {
     const layer = boxes.find(b => b.props.position === 'absolute' && b.props.top < 0)
     expect(layer?.props.backgroundColor).toBe('surface-0')
     expect(layer?.props.bottom).toBeLessThan(0)
-    // Every picture is in an absolute box after that layer, so it paints over it.
+    // Every picture is in an absolute box after that layer, so it paints over
+    // it, dropped into the plate's bottom padding so Clawd stands on the bar.
+    expect(boxes.filter(b => b.props.position === 'absolute' && b.props.top > 0).length).toBe(all.length - 1)
     const shown = all.filter(s => s.includes('<image'))
     expect(shown.length).toBe(all.length - 1)
     await ui.unmount()

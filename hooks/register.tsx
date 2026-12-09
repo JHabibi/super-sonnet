@@ -75,6 +75,9 @@ const WIDE_COLS = 31 // the box while buds are out
 const PAGE = 'surface-0'
 const PLATE_SIDE = 1
 const PLATE_REACH = 2
+// Rows the pictures drop below the row, into the plate's bottom padding, so
+// Clawd's feet sit on the message box rather than 13 px above it.
+const DROP = 0.7
 const WIDE_GRACE = 7_000 // ms the box stays wide after the last agent ends, for the trip home
 const STALE = 30 * 60_000 // ms after which an agent never heard from again is let go
 const live = new Map<string, number>() // agent id, when it started
@@ -365,7 +368,7 @@ export const register: Register = (on, options) => {
         <Box position="relative" marginRight={PLATE_SIDE}>
           <Svg source={blank} alt={alt} width={drawn.width} height={drawn.height} />
           {drawn.layers.map((layer, i) => (
-            <Box key={`layer${i}`} position="absolute" top={0} left={0}>
+            <Box key={`layer${i}`} position="absolute" top={DROP} left={0}>
               <Svg source={layer} alt=" " width={drawn.width} height={drawn.height} />
             </Box>
           ))}
