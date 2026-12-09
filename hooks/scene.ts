@@ -453,13 +453,7 @@ export function scene(input: SceneInput): Scene {
     if (t - now > -1) fxDoc.out.push(effect(fxDoc, lv === 'ultra' ? 'fx.spark.ultra' : 'fx.spark', side.x + 0.5, side.y + 1.6, t - now, true))
   }
 
-  // The effort's name at his feet, on his left, or on his right while buds
-  // use the ground on his left; and how many agents run past those drawn.
-  const busy = visible.length > 0
-  const tx = busy ? Math.min(W - input.label.length * 2.1, cx + 6) : cx - 6
-  doc.out.push(
-    `<text x="${n2(tx)}" y="${n2(ground - 0.6)}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="4.2" fill="${input.ink}"${busy ? '' : ' text-anchor="end"'}>${esc(input.label)}</text>`,
-  )
+  // How many agents run past the buds drawn. (No effort label: Clawd alone.)
   if (input.more > 0) {
     doc.out.push(
       `<text x="1" y="${n2(ground - 0.6)}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="4.2" fill="${input.ink}">+${input.more}</text>`,

@@ -37,7 +37,8 @@ test('Clawd plays above the prompt at every effort level', async ($, on) => {
     // (Just after a change the old form's aura fades out in a layer of its own.)
     if (level !== 'low') expect(all.some(s => s.includes(`href="#spixi_behind_${level}"`))).toBe(true)
     for (const s of all) expect(s.length).toBeLessThan(SVG_MAX)
-    expect(main).toContain(`>${level === 'xhigh' ? 'EXTRA' : level.toUpperCase()}</text>`)
+    // Clawd alone: no effort label in the picture.
+    expect(main).not.toContain('</text>')
     expect(main.length).toBeLessThan(SVG_MAX)
     expect(fx).toBeUndefined()
     // The row and a layer behind the pictures paint the page's colour over
@@ -61,15 +62,15 @@ test('Clawd plays above the prompt at every effort level', async ($, on) => {
 test('ultracode turns Clawd Kioken at any effort', async ($, on) => {
   const value: Record<string, unknown> = { agents: [] }
   held(on, value)
-  for (const [level, kioken, label] of [
-    ['xhigh', true, 'ULTRA'],
-    ['medium', true, 'ULTRA'],
-    ['xhigh', false, 'EXTRA'],
+  for (const [level, kioken, form] of [
+    ['xhigh', true, 'ultra'],
+    ['medium', true, 'ultra'],
+    ['xhigh', false, 'xhigh'],
   ] as const) {
     Object.assign(value, { level, kioken })
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
     const { main } = await sources(ui)
-    expect(main).toContain(`>${label}</text>`)
+    expect(main).toContain(`href="#sbody_${form}"`)
     if (kioken) expect(main).toContain('href="#sbody_ultra_tint"')
     await ui.unmount()
   }

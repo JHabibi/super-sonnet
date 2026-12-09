@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+import { PIXI_BOXES } from '../hooks/pixi-boxes'
+
 const CELL = {
   plugin: 'super-sonnet',
   component: 'BesidePrompt',
@@ -20,12 +22,10 @@ test('Clawd draws beside the prompt at every effort level', BAR, async ($, on) =
     const ui = await $.ui.mount({ ...CELL, surface: 'desktop' })
 
     expect(await ui.find({ type: 'Client', key: 'clawd' })).toBeDefined()
-    // The effort's own name is the only label.
-    const label = await ui.find({ type: 'Text', in: 'clawd' })
-    expect(label?.text).toBe(level === 'xhigh' ? 'EXTRA' : level.toUpperCase())
+    // Clawd alone: no effort label.
+    expect(await ui.find({ type: 'Text', in: 'clawd' })).toBeUndefined()
     // Several seconds of animation, a turn of his head among them.
     await ui.advance(8000)
-    expect(await ui.find({ type: 'Text', in: 'clawd' })).toBeDefined()
     // Every form past Low wears its Pixi.js aura, cut into squares.
     const boxes = await ui.findAll({ type: 'Box', in: 'clawd' })
     if (level !== 'low') expect(boxes.length).toBeGreaterThan(200)
@@ -38,17 +38,20 @@ test('ultracode turns Clawd Kioken at any effort', BAR, async ($, on) => {
   let held: { level: string; kioken: boolean } = { level: 'low', kioken: false }
   let version = 0
   on('state.get', (_$, e) => ({ value: { value: e.key === 'level' ? held.level : e.key === 'kioken' ? held.kioken : e.key === 'agents' ? [] : false, version } }))
-  for (const [level, kioken, label] of [
-    ['xhigh', true, 'ULTRA'],
-    ['max', true, 'ULTRA'],
-    ['medium', true, 'ULTRA'],
-    ['xhigh', false, 'EXTRA'],
+  for (const [level, kioken, form] of [
+    ['xhigh', true, 'ultra'],
+    ['max', true, 'ultra'],
+    ['medium', true, 'ultra'],
+    ['xhigh', false, 'xhigh'],
   ] as const) {
     held = { level, kioken }
     version += 1
     const ui = await $.ui.mount({ ...CELL, surface: 'desktop' })
-    expect((await ui.find({ type: 'Text', in: 'clawd' }))?.text).toBe(label)
     await ui.advance(3000)
+    // The aura is the form's own: its palette's colours fill the squares.
+    const palette = new Set(PIXI_BOXES[`behind.${form}`]?.colors)
+    const fills = (await ui.findAll({ type: 'Box', in: 'clawd' })).map((b: any) => String(b.props.backgroundColor ?? '').slice(0, 7))
+    expect(fills.filter(c => palette.has(c)).length).toBeGreaterThan(100)
     await ui.unmount()
   }
 })
@@ -61,7 +64,7 @@ test('subagents bud out beside Clawd in a wider box', BAR, async ($, on) => {
   // Long enough for all six buds to land; the other three wait their turn.
   await ui.advance(6000)
   const texts = await ui.findAll({ type: 'Text', in: 'clawd' })
-  expect(texts.map(t => t.text)).toEqual(['ULTRA', '+3'])
+  expect(texts.map(t => t.text)).toEqual(['+3'])
   await ui.unmount()
 })
 

@@ -761,18 +761,6 @@ const Sprite: ClientModule<Props> = (props, surface) => {
   const keepFront = Math.min(front.length, room - keepBack)
   out = [...back.slice(back.length - keepBack), ...mid, ...front.slice(front.length - keepFront)]
 
-  // The effort's name, at his feet and clear of the aura: on his left, or on
-  // his right while buds use the ground on his left.
-  const right = props.center - 4.4
-  const at = isBusy(buds) ? Math.min(cols - props.label.length, props.center + 4) : right - props.label.length
-  out.push(
-    Box({
-      position: 'absolute',
-      left: r2(Math.max(0, at)),
-      top: rows - 1,
-      children: [Text({ color: props.ink, weight: 'bold', children: props.label })],
-    }),
-  )
   // More agents than buds: how many more, past the last one.
   const more = hidden(buds)
   if (more > 0 && !still) {
