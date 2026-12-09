@@ -102,7 +102,8 @@ test('a bud that finishes runs home into a hit spark', async ($, on) => {
   expect(main).toContain('href="#sbody_low"')
   expect(fx).toContain('href="#sfx_spark"')
   // Clawd gulps it down.
-  expect(main).toContain('type="scale" values="1 1;1.14 0.84')
+  expect(main).toContain('type="scale" values="1 1;1.2 0.8;0.9 1.14')
+  expect(main).toContain('type="rotate"')
   await ui.unmount()
 })
 

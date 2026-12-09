@@ -63,7 +63,10 @@ const LAND = 0.3
 const IN = 8 / 12 // opening the laptop, at the app's 12 frames a second
 const OUT = 8 / 12
 const HOP = 0.32
-const LEAP = 0.4
+const LEAP = 0.62 // the leap home: crouch, somersault, dive into his middle
+const CROUCH = 0.12 // the crouch before it, at the end of the run
+const RUN_STOP = 8 // Clawd pixels short of his side where the run ends
+const GULP = 0.6 // Clawd's swallow, from the moment the bud is in
 const RUN_SPEED = 19
 export const FRONT = 4
 export const VISIBLE = 6
@@ -188,6 +191,14 @@ function sampled(type: 'translate' | 'scale', f: (u: number) => readonly [number
   return `<animateTransform attributeName="transform" type="${type}" values="${values.join(';')}" dur="${sec(dur)}" begin="${sec(begin)}" fill="freeze"/>`
 }
 
+// The same for one number (a rotation in degrees).
+function sampled1(type: 'rotate', f: (u: number) => number, dur: number, begin: number, hz = 30): string {
+  const n = Math.max(2, Math.ceil(dur * hz))
+  const values: string[] = []
+  for (let i = 0; i <= n; i++) values.push(n2(f((i / n) * dur)))
+  return `<animateTransform attributeName="transform" type="${type}" values="${values.join(';')}" dur="${sec(dur)}" begin="${sec(begin)}" fill="freeze"/>`
+}
+
 // ---- the scene -------------------------------------------------------------------
 
 export type Geo = { W: number; cx: number; ground: number }
@@ -207,7 +218,7 @@ export function homeAt(b: BudTimes, g: Geo): number {
   const slot = slotOf(g, b.slot)
   const side = sideOf(g)
   const start = Math.max(b.t1, b.t0 + SETTLED + IN)
-  return start + OUT + HOP + Math.max(0, slot.x - (side.x - 5)) / RUN_SPEED + LEAP
+  return start + OUT + HOP + Math.max(0, slot.x - (side.x - RUN_STOP)) / RUN_SPEED + CROUCH + LEAP
 }
 
 // One bud: its walk out, its work, and (once its agent ended) its walk home.
@@ -257,22 +268,30 @@ function bud(doc: Doc, b: BudTimes, g: Geo, now: number, fx: number[]): { home?:
   }
   let home: number | undefined
   let hide = ''
+  let spin = ''
+  let glow = ''
   if (b.t1 !== undefined && s) {
-    // Home: pack up, hop, run back, and leap into his side.
+    // Home: pack up, hop round to face him, run back, crouch, then a
+    // somersaulting leap that dives into his middle, glowing white-hot as it
+    // goes in and shrinking away inside him.
     const start = Math.max(b.t1, b.t0 + SETTLED + IN) - now
     const runFrom = slot.x
-    const runTo = side.x - 5
+    const runTo = side.x - RUN_STOP
     const run = Math.max(0, runFrom - runTo) / RUN_SPEED
-    const total = OUT + HOP + run + LEAP
+    const leapAt = OUT + HOP + run + CROUCH
+    const total = leapAt + LEAP
+    const target = { x: g.cx - 0.5, y: g.ground - 2.2 } // its feet, so its middle meets his
     const at = (u: number): readonly [number, number] => {
       if (u < OUT) return [slot.x, slot.y]
       if (u < OUT + HOP) return [slot.x, slot.y - 2.6 * Math.sin((Math.PI * (u - OUT)) / HOP)]
       if (u < OUT + HOP + run) {
         const k = (u - OUT - HOP) / Math.max(0.001, run)
-        return [runFrom + (runTo - runFrom) * k, slot.y]
+        return [runFrom + (runTo - runFrom) * smooth(Math.min(1, k * 1.08)), slot.y]
       }
-      const k = (u - OUT - HOP - run) / LEAP
-      return [runTo + (side.x + 0.4 - runTo) * smooth(k), slot.y + (side.y - slot.y) * k - 5 * Math.sin(Math.PI * k)]
+      if (u < leapAt) return [runTo, slot.y]
+      const k = (u - leapAt) / LEAP
+      const e = 1 - Math.pow(1 - k, 1.6) // quick off the ground, slowing as it dives
+      return [runTo + (target.x - runTo) * e, slot.y + (target.y - slot.y) * e - 10 * Math.sin(Math.PI * Math.min(1, k * 1.05))]
     }
     const sz = (u: number): readonly [number, number] => {
       if (u < OUT) return [1, 1]
@@ -282,25 +301,41 @@ function bud(doc: Doc, b: BudTimes, g: Geo, now: number, fx: number[]): { home?:
         return [-(2 - sy), sy]
       }
       if (u < OUT + HOP + run) return [-1, 1]
-      const k = (u - OUT - HOP - run) / LEAP
-      const shrink = 1 - 0.85 * smooth((k - 0.45) / 0.55)
-      return [-0.92 * shrink, 1.1 * shrink]
+      if (u < leapAt) {
+        // The crouch: down and wide, ready to spring.
+        const k = (u - OUT - HOP - run) / CROUCH
+        const sy = 1 - 0.32 * Math.sin((Math.PI / 2) * k)
+        return [-(2 - sy), sy]
+      }
+      const k = (u - leapAt) / LEAP
+      // Stretched along the leap, then drawn in to nothing as it enters him.
+      const stretch = k < 0.5 ? 1 + 0.22 * Math.sin(Math.PI * k * 2) : 1
+      const shrink = 1 - smooth((k - 0.55) / 0.45) * 0.96
+      return [(-1 / Math.sqrt(stretch)) * shrink, stretch * shrink]
     }
+    const turn = (u: number) => (u < leapAt ? 0 : 360 * easeOutCubic((u - leapAt) / LEAP))
     move += sampled('translate', at, total, start)
     squash += sampled('scale', sz, total, start)
+    spin = sampled1('rotate', turn, total, start)
     const crab = Array.from({ length: Math.max(1, Math.ceil(run * 12)) }, (_, i) => CRAB[i % CRAB.length] ?? 37)
     const still = Math.max(1, Math.round(HOP * 12))
-    const leap = Math.max(1, Math.round(LEAP * 12))
+    const leap = Math.max(1, Math.round((CROUCH + LEAP) * 12))
     seqs += frames(s, [...LAPTOP_OUT, ...Array<number>(still).fill(STILL), ...crab, ...Array<number>(leap).fill(STILL)], 1 / 12, start, false)
     home = start + total
     hide = `<set attributeName="visibility" to="hidden" begin="${sec(home)}"/>`
-    // The homecoming: a burst of light where it went in.
+    // White-hot as it dives in.
+    const lit = start + leapAt + LEAP * 0.35
+    glow = `<animate attributeName="opacity" values="0;1" dur="${sec(LEAP * 0.5)}" begin="${sec(lit)}" fill="freeze"/>`
     fx.push(home + now)
   }
   const body = cell(doc, 'body.low', -15 * CELL * S, 0, S, STILL, seqs)
+  const hot = glow ? `<g opacity="0" filter="url(#budlit)">${glow}${cell(doc, 'body.low', -15 * CELL * S, 0, S, STILL, seqs)}</g>` : ''
+  // Spun about its middle, not its feet.
+  const mid = 3.4
+  const spun = spin ? `<g transform="translate(0 ${-mid})"><g>${spin}<g transform="translate(0 ${mid})">${body}${hot}</g></g></g>` : body
   // Hidden until it swells out, then shown; back-row buds a touch dimmer.
   const show = `<set attributeName="visibility" to="visible" begin="${sec(t0)}"/>`
-  doc.out.push(`<g visibility="hidden"${back ? ' opacity="0.78"' : ''}>${show}${hide}<g transform="translate(${n2(slot.x)} ${n2(slot.y)})">${move}<g>${squash}${body}</g></g></g>`)
+  doc.out.push(`<g visibility="hidden"${back ? ' opacity="0.78"' : ''}>${show}${hide}<g transform="translate(${n2(slot.x)} ${n2(slot.y)})">${move}<g>${squash}${spun}</g></g></g>`)
   return { home }
 }
 
@@ -360,6 +395,14 @@ export function scene(input: SceneInput): Scene {
     return cell(d, name, cx, ground, 1, 0, frames(s, Array.from({ length: s.n }, (_, i) => i), 1 / s.fps, loopBegin(s.n / s.fps), true))
   }
 
+  // When each bud on screen gets home (Infinity while it works).
+  const visible = input.buds.filter(b => b.slot >= 0 && b.slot < VISIBLE)
+  const comingHome = visible.map(b => homeAt(b, g)).filter(t => t < Infinity)
+  // The aura flares up for a moment as each one goes in.
+  const flares = comingHome
+    .map(t => `<animateTransform attributeName="transform" type="scale" values="1 1;1.16 1.12;0.98 0.99;1 1" keyTimes="0;0.25;0.7;1" dur="0.7s" begin="${sec(t - now - 0.04)}" additive="sum"/>`)
+    .join('')
+
   // Behind him: the Pixi.js aura; for a moment after a change, the old one
   // fading as the new one grows.
   const since = input.changedAt === undefined ? Infinity : now - input.changedAt
@@ -369,7 +412,8 @@ export function scene(input: SceneInput): Scene {
     const art = loopOf(d, `pixi.behind.${form}`)
     if (!art) return
     const ease = fade ? `<animate attributeName="opacity" values="${fade === 'in' ? '0;1' : '1;0'}" dur="${sec(FADE)}" begin="${sec(-since)}" fill="freeze"/>` : ''
-    d.out.push(fade ? `<g opacity="${fade === 'in' ? 0 : 1}">${ease}${art}</g>` : art)
+    const flared = flares ? `<g transform="translate(${n2(cx)} ${n2(ground)})"><g>${flares}<g transform="translate(${n2(-cx)} ${n2(-ground)})">${art}</g></g></g>` : art
+    d.out.push(fade ? `<g opacity="${fade === 'in' ? 0 : 1}">${ease}${flared}</g>` : flared)
     auras.push(d)
   }
   if (fading && input.from) aura(input.from, 'out')
@@ -377,7 +421,8 @@ export function scene(input: SceneInput): Scene {
 
   // The back row of buds stands behind him.
   const homes: number[] = []
-  const visible = input.buds.filter(b => b.slot >= 0 && b.slot < VISIBLE)
+  // A bud diving home glows white-hot.
+  if (comingHome.length) doc.out.push('<filter id="budlit"><feFlood flood-color="#fff8ec"/><feComposite in2="SourceAlpha" operator="in"/></filter>')
   for (const b of visible.filter(b => b.slot >= FRONT)) bud(doc, b, g, now, homes)
 
   // Clawd: his frames, the shake of the strong forms, Kioken's red flush,
@@ -407,11 +452,14 @@ export function scene(input: SceneInput): Scene {
     // Each bud's homecoming, if it falls in this drawing.
     const gulps: string[] = []
     const flashes: string[] = []
-    const comingHome = visible.map(b => homeAt(b, g)).filter(t => t < Infinity)
+    const leans: string[] = []
     for (const t of comingHome) {
       const b = t - now
-      gulps.push(`<animateTransform attributeName="transform" type="scale" values="1 1;1.14 0.84;0.95 1.06;1 1" keyTimes="0;0.3;0.7;1" dur="0.36s" begin="${sec(b)}" additive="sum"/>`)
-      flashes.push(`<animate attributeName="opacity" values="0;0.6;0" dur="0.3s" begin="${sec(b)}"/>`)
+      // He leans in to catch it, then swallows: a deep squash, a stretch up,
+      // and a wobble that settles.
+      leans.push(`<animateTransform attributeName="transform" type="translate" values="0 0;-0.9 0.3;0 0" keyTimes="0;0.6;1" dur="0.34s" begin="${sec(b - 0.3)}" additive="sum"/>`)
+      gulps.push(`<animateTransform attributeName="transform" type="scale" values="1 1;1.2 0.8;0.9 1.14;1.05 0.96;0.98 1.02;1 1" keyTimes="0;0.16;0.4;0.62;0.82;1" dur="${sec(GULP)}" begin="${sec(b - 0.02)}" additive="sum"/>`)
+      flashes.push(`<animate attributeName="opacity" values="0;0.85;0.35;0" keyTimes="0;0.15;0.5;1" dur="0.5s" begin="${sec(b)}"/>`)
     }
     let flash = ''
     if (flashes.length) {
@@ -429,7 +477,7 @@ export function scene(input: SceneInput): Scene {
     }
     const lit = rim ? ' filter="url(#rim)"' : ''
     doc.out.push(
-      `<g>${jitter}<g transform="translate(${n2(cx)} ${n2(ground)})"><g>${gulps.join('')}<g transform="translate(${n2(-cx)} ${n2(-ground)})"><g${lit}>${inner}</g>${flash}</g></g></g></g>`,
+      `<g>${jitter}<g>${leans.join('')}<g transform="translate(${n2(cx)} ${n2(ground)})"><g>${gulps.join('')}<g transform="translate(${n2(-cx)} ${n2(-ground)})"><g${lit}>${inner}</g>${flash}</g></g></g></g></g>`,
     )
   }
 
@@ -449,8 +497,32 @@ export function scene(input: SceneInput): Scene {
   for (const b of visible) {
     if (now - b.t0 < 2) fxDoc.out.push(effect(fxDoc, 'fx.poof', side.x - 1, side.y + 2.4, b.t0 - now))
   }
+  // A bud going home: light drawn in to his middle just before, then a
+  // ring of light out from it and sparks either side.
+  const tone = TONE[lv]
+  const core = { x: cx - 0.5, y: ground - 5.6 }
   for (const t of homes) {
-    if (t - now > -1) fxDoc.out.push(effect(fxDoc, lv === 'ultra' ? 'fx.spark.ultra' : 'fx.spark', side.x + 0.5, side.y + 1.6, t - now, true))
+    const b = t - now
+    if (b < -1) continue
+    for (let i = 0; i < 10; i++) {
+      const ang = hash(i, Math.round(t * 10)) * Math.PI * 2
+      const r = 6 + hash(i + 20, Math.round(t * 10)) * 5
+      const dx = Math.cos(ang) * r
+      const dy = Math.sin(ang) * r * 0.8
+      const z = 0.5 + hash(i + 40, 3) * 0.5
+      const c = i % 3 === 0 ? '#ffffff' : mix(tone, '#ffffff', 0.35)
+      const d0 = b - 0.34 + hash(i + 60, 5) * 0.08
+      fxDoc.out.push(
+        `<rect x="${n2(core.x - z / 2)}" y="${n2(core.y - z / 2)}" width="${n2(z)}" height="${n2(z)}" fill="${c}" opacity="0"><animateTransform attributeName="transform" type="translate" values="${n2(dx)} ${n2(dy)};0 0" keySplines="0.55 0 1 0.45" calcMode="spline" keyTimes="0;1" dur="0.34s" begin="${sec(d0)}" fill="freeze"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.2;0.85;1" dur="0.34s" begin="${sec(d0)}" fill="freeze"/></rect>`,
+      )
+    }
+    const ring = mix(tone, '#ffffff', 0.5)
+    fxDoc.out.push(
+      `<ellipse cx="${n2(core.x)}" cy="${n2(core.y)}" rx="2" ry="1.7" fill="none" stroke="${ring}" stroke-width="1.4" opacity="0" shape-rendering="geometricPrecision"><animate attributeName="rx" values="2;17" keySplines="0.2 0.7 0.4 1" calcMode="spline" keyTimes="0;1" dur="0.55s" begin="${sec(b)}" fill="freeze"/><animate attributeName="ry" values="1.7;13" keySplines="0.2 0.7 0.4 1" calcMode="spline" keyTimes="0;1" dur="0.55s" begin="${sec(b)}" fill="freeze"/><animate attributeName="stroke-width" values="1.6;0.2" dur="0.55s" begin="${sec(b)}" fill="freeze"/><animate attributeName="opacity" values="0;0.95;0" keyTimes="0;0.1;1" dur="0.55s" begin="${sec(b)}" fill="freeze"/></ellipse>`,
+    )
+    const spark = lv === 'ultra' ? 'fx.spark.ultra' : 'fx.spark'
+    fxDoc.out.push(effect(fxDoc, spark, core.x - 2, core.y + 1, b + 0.03, true))
+    fxDoc.out.push(effect(fxDoc, spark, core.x + 2, core.y + 1, b + 0.06))
   }
 
   // How many agents run past the buds drawn. (No effort label: Clawd alone.)
