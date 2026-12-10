@@ -63,11 +63,10 @@ const LAND = 0.3
 const IN = 8 / 12 // opening the laptop, at the app's 12 frames a second
 const OUT = 8 / 12
 const HOP = 0.32
-const LEAP = 0.58 // the jump home, in one arc into his middle
-const CROUCH = 0.09 // a soft dip before it
-const RUN_STOP = 9 // Clawd pixels short of his side where the run ends
+const LEAP = 0.4 // the jump home into his side (as buds.ts)
+const RUN_STOP = 7 // Clawd pixels short of his side where the run ends
 const GULP = 0.5 // Clawd's swallow, from the moment the bud is in
-const RUN_SPEED = 19
+const RUN_SPEED = 19 // Clawd pixels a second, as buds.ts
 export const FRONT = 4
 export const VISIBLE = 6
 export const SETTLED = EMERGE + FLY + LAND
@@ -191,6 +190,24 @@ function sampled(type: 'translate' | 'scale', f: (u: number) => readonly [number
   return `<animateTransform attributeName="transform" type="${type}" values="${values.join(';')}" dur="${sec(dur)}" begin="${sec(begin)}" fill="freeze"/>`
 }
 
+// The run home, as buds.ts steps it: from a walk up to full speed in the
+// first moments. Where it is u seconds in, and how long a distance takes.
+const RUN_DT = 0.01
+function runX(u: number): number {
+  let x = 0
+  for (let t = 0; t < u; t += RUN_DT) x += RUN_SPEED * Math.min(RUN_DT, u - t) * smooth(t / 0.15 + 0.2)
+  return x
+}
+function runTime(dist: number): number {
+  let x = 0
+  let t = 0
+  while (x < dist) {
+    x += RUN_SPEED * RUN_DT * smooth(t / 0.15 + 0.2)
+    t += RUN_DT
+  }
+  return t
+}
+
 // ---- the scene -------------------------------------------------------------------
 
 export type Geo = { W: number; cx: number; ground: number }
@@ -210,7 +227,7 @@ export function homeAt(b: BudTimes, g: Geo): number {
   const slot = slotOf(g, b.slot)
   const side = sideOf(g)
   const start = Math.max(b.t1, b.t0 + SETTLED + IN)
-  return start + OUT + HOP + Math.abs(side.x - RUN_STOP - slot.x) / RUN_SPEED + CROUCH + LEAP
+  return start + OUT + HOP + runTime(Math.abs(side.x - RUN_STOP - slot.x)) + LEAP
 }
 
 // One bud: its walk out, its work, and (once its agent ended) its walk home.
@@ -260,74 +277,53 @@ function bud(doc: Doc, b: BudTimes, g: Geo, now: number, fx: number[]): { home?:
   }
   let home: number | undefined
   let hide = ''
-  let fade = ''
   if (b.t1 !== undefined && s) {
-    // Home: pack up, hop round to face him, run back, then one soft eased
-    // jump in an arc that lands in his middle, the bud shrinking and fading
-    // into him over the last part of the fall.
+    // Home, as buds.ts plays it: pack up, hop round to face him, run back
+    // along the ground with a bob in each step, and leap into his side.
     const start = Math.max(b.t1, b.t0 + SETTLED + IN) - now
     const runFrom = slot.x
     const runTo = side.x - RUN_STOP
-    const run = Math.abs(runTo - runFrom) / RUN_SPEED
-    const leapAt = OUT + HOP + run + CROUCH
+    const dist = Math.abs(runTo - runFrom)
+    const run = runTime(dist)
+    const leapAt = OUT + HOP + run
     const total = leapAt + LEAP
-    const target = { x: g.cx + 5.5, y: g.ground + 2.6 } // where it stands as its middle meets his
+    const target = { x: side.x + 2.6, y: side.y + 0.6 }
     const at = (u: number): readonly [number, number] => {
       if (u < OUT) return [slot.x, slot.y]
-      if (u < OUT + HOP) return [slot.x, slot.y - 2.2 * Math.sin((Math.PI * (u - OUT)) / HOP)]
-      if (u < OUT + HOP + run) {
-        // Eased in from a stand, then at speed right up to the take-off.
-        const k = (u - OUT - HOP) / Math.max(0.001, run)
-        // Picks up speed, trots, and slows to a stop at the take-off.
-        const v = 1.25 // top speed, with a fifth of the way to speed up and a fifth to slow
-        const e = k < 0.2 ? (v * k * k) / 0.4 : k > 0.8 ? 1 - (v * (1 - k) * (1 - k)) / 0.4 : v * (k - 0.1)
-        return [runFrom + (runTo - runFrom) * e, slot.y]
+      if (u < OUT + HOP) return [slot.x, slot.y - 2 * Math.sin((Math.PI * (u - OUT)) / HOP)]
+      if (u < leapAt) {
+        const w = u - OUT - HOP
+        return [runFrom + Math.sign(runTo - runFrom) * Math.min(dist, runX(w)), slot.y - Math.abs(Math.sin(w * 15)) * 0.45]
       }
-      if (u < leapAt) return [runTo, slot.y]
       const k = (u - leapAt) / LEAP
-      // Even across, a true parabola up and down: what a thrown thing does.
-      const x = runTo + (target.x - runTo) * (0.6 * k + 0.4 * k * (2 - k)) // near even, settling a touch at the end
-      const y = slot.y + (target.y - slot.y) * k * k - 9 * 4 * k * (1 - k)
-      return [x, y]
+      return [runTo + (target.x - runTo) * k, slot.y + (target.y - slot.y) * k - 5 * 4 * k * (1 - k)]
     }
     const sz = (u: number): readonly [number, number] => {
       if (u < OUT) return [1, 1]
       if (u < OUT + HOP) {
-        // Turns round to face him: the width passes smoothly through zero.
         const k = (u - OUT) / HOP
-        const sy = 1 + 0.06 * Math.sin(k * Math.PI)
-        const w = Math.cos(Math.PI * smooth(k))
-        return [Math.sign(w || -1) * Math.max(0.08, Math.abs(w)) / sy, sy]
+        const sy = k < 0.3 ? 1 - 0.22 * Math.sin((k / 0.3) * Math.PI) : 1.08
+        return [k < 0.3 ? 2 - sy : -(2 - sy), sy] // turns round as it leaves the ground
       }
-      if (u < OUT + HOP + run) return [-1, 1]
-      if (u < leapAt) {
-        // A soft dip before it springs.
-        const k = (u - OUT - HOP - run) / CROUCH
-        const sy = 1 - 0.12 * Math.sin(Math.PI * k)
-        return [-(2 - sy), sy]
-      }
+      if (u < leapAt) return [-1, 1]
       const k = (u - leapAt) / LEAP
-      // A slight stretch on the way up, round at the top, then drawn in.
-      const stretch = 1 + 0.08 * Math.sin(Math.PI * Math.min(1, k * 2))
-      const shrink = 1 - 0.9 * smooth(clamp((k - 0.55) / 0.45, 0, 1))
-      return [(-1 / stretch) * shrink, stretch * shrink]
+      const shrink = 1 - 0.85 * smooth((k - 0.45) / 0.55)
+      return [-0.92 * shrink, 1.1 * shrink]
     }
     move += sampled('translate', at, total, start, 60)
     squash += sampled('scale', sz, total, start, 60)
     const crab = Array.from({ length: Math.max(1, Math.ceil(run * 12)) }, (_, i) => CRAB[i % CRAB.length] ?? 37)
     const still = Math.max(1, Math.round(HOP * 12))
-    const leap = Math.max(1, Math.round((CROUCH + LEAP) * 12))
+    const leap = Math.max(1, Math.round(LEAP * 12))
     seqs += frames(s, [...LAPTOP_OUT, ...Array<number>(still).fill(STILL), ...crab, ...Array<number>(leap).fill(STILL)], 1 / 12, start, false)
     home = start + total
     hide = `<set attributeName="visibility" to="hidden" begin="${sec(home)}"/>`
-    // Fades into him as it sinks in.
-    fade = `<animate attributeName="opacity" values="1;0" keySplines="0.4 0 0.6 1" calcMode="spline" keyTimes="0;1" dur="${sec(LEAP * 0.35)}" begin="${sec(home - LEAP * 0.35)}" fill="freeze"/>`
     fx.push(home + now)
   }
   const body = cell(doc, 'body.low', -15 * CELL * S, 0, S, STILL, seqs)
   // Hidden until it swells out, then shown; back-row buds a touch dimmer.
   const show = `<set attributeName="visibility" to="visible" begin="${sec(t0)}"/>`
-  doc.out.push(`<g visibility="hidden" filter="url(#budedge)"${back ? ' opacity="0.78"' : ''}>${show}${hide}<g transform="translate(${n2(slot.x)} ${n2(slot.y)})">${move}<g>${fade}<g>${squash}${body}</g></g></g></g>`)
+  doc.out.push(`<g visibility="hidden"${back ? ' opacity="0.78"' : ''}>${show}${hide}<g transform="translate(${n2(slot.x)} ${n2(slot.y)})">${move}<g>${squash}${body}</g></g></g>`)
   return { home }
 }
 
@@ -413,9 +409,6 @@ export function scene(input: SceneInput): Scene {
 
   // The back row of buds stands behind him.
   const homes: number[] = []
-  // A thin rim in the page's colour round each bud, so one walking past
-  // another reads as passing in front of it, not merging into it.
-  if (visible.length) doc.out.push('<filter id="budedge" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="0.3" result="d"/><feFlood flood-color="#151515" flood-opacity="0.85"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>')
   for (const b of visible.filter(b => b.slot >= FRONT)) bud(doc, b, g, now, homes)
 
   // Clawd: his frames, the shake of the strong forms, Kioken's red flush,

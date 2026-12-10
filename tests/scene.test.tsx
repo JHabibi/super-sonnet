@@ -91,7 +91,7 @@ test('subagents bud out with a puff of smoke, and the rest are counted', async (
   await ui.unmount()
 })
 
-test('a bud that finishes jumps back into Clawd and fades in', async ($, on) => {
+test('a bud that finishes runs home and leaps into Clawd', async ($, on) => {
   const value: Record<string, unknown> = { level: 'high', agents: ['a'], wide: true }
   held(on, value)
   let ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -100,8 +100,8 @@ test('a bud that finishes jumps back into Clawd and fades in', async ($, on) => 
   ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const { main } = await sources(ui)
   expect(main).toContain('href="#sbody_low"')
-  // It fades into him, and he swallows softly; no flips or sparks.
-  expect(main).toContain('attributeName="opacity" values="1;0"')
+  // It leaps in and shrinks away, and he swallows softly.
+  expect(main).toContain('values="-0.92 1.1')
   expect(main).toContain('type="scale" values="1 1;1.07 0.93')
   expect(main).not.toContain('type="rotate"')
   await ui.unmount()
