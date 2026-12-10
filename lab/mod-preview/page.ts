@@ -31,11 +31,6 @@ const ROWS = 10, COLS = 17, CENTER = 9, WIDE = 31
     chars = JSON.stringify(root).length
     ctx.clearRect(0, 0, cv.width, cv.height)
     const ox = (WIDE - cols) * cw
-    // The region the sprite may draw in, faintly, so a widening shows.
-    ctx.strokeStyle = '#ffffff14'
-    ctx.setLineDash([6, 6])
-    ctx.strokeRect(ox + 0.5, 0.5, cols * cw - 1, ROWS * rh - 1)
-    ctx.setLineDash([])
     for (const c of root.p.children as El[]) {
       const p = c.p
       if (p.backgroundColor) {
