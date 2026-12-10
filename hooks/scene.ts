@@ -210,7 +210,7 @@ export function homeAt(b: BudTimes, g: Geo): number {
   const slot = slotOf(g, b.slot)
   const side = sideOf(g)
   const start = Math.max(b.t1, b.t0 + SETTLED + IN)
-  return start + OUT + HOP + Math.max(0, slot.x - (side.x - RUN_STOP)) / RUN_SPEED + CROUCH + LEAP
+  return start + OUT + HOP + Math.abs(side.x - RUN_STOP - slot.x) / RUN_SPEED + CROUCH + LEAP
 }
 
 // One bud: its walk out, its work, and (once its agent ended) its walk home.
@@ -268,7 +268,7 @@ function bud(doc: Doc, b: BudTimes, g: Geo, now: number, fx: number[]): { home?:
     const start = Math.max(b.t1, b.t0 + SETTLED + IN) - now
     const runFrom = slot.x
     const runTo = side.x - RUN_STOP
-    const run = Math.max(0, runFrom - runTo) / RUN_SPEED
+    const run = Math.abs(runTo - runFrom) / RUN_SPEED
     const leapAt = OUT + HOP + run + CROUCH
     const total = leapAt + LEAP
     const target = { x: g.cx + 5.5, y: g.ground + 2.6 } // where it stands as its middle meets his
@@ -278,8 +278,10 @@ function bud(doc: Doc, b: BudTimes, g: Geo, now: number, fx: number[]): { home?:
       if (u < OUT + HOP + run) {
         // Eased in from a stand, then at speed right up to the take-off.
         const k = (u - OUT - HOP) / Math.max(0.001, run)
-        const e = k < 0.25 ? 2 * k * k : k - 0.125
-        return [runFrom + (runTo - runFrom) * (e / 0.875), slot.y]
+        // Picks up speed, trots, and slows to a stop at the take-off.
+        const v = 1.25 // top speed, with a fifth of the way to speed up and a fifth to slow
+        const e = k < 0.2 ? (v * k * k) / 0.4 : k > 0.8 ? 1 - (v * (1 - k) * (1 - k)) / 0.4 : v * (k - 0.1)
+        return [runFrom + (runTo - runFrom) * e, slot.y]
       }
       if (u < leapAt) return [runTo, slot.y]
       const k = (u - leapAt) / LEAP
@@ -291,9 +293,11 @@ function bud(doc: Doc, b: BudTimes, g: Geo, now: number, fx: number[]): { home?:
     const sz = (u: number): readonly [number, number] => {
       if (u < OUT) return [1, 1]
       if (u < OUT + HOP) {
+        // Turns round to face him: the width passes smoothly through zero.
         const k = (u - OUT) / HOP
-        const sy = 1 - 0.12 * Math.sin(k * Math.PI)
-        return [-(2 - sy), sy]
+        const sy = 1 + 0.06 * Math.sin(k * Math.PI)
+        const w = Math.cos(Math.PI * smooth(k))
+        return [Math.sign(w || -1) * Math.max(0.08, Math.abs(w)) / sy, sy]
       }
       if (u < OUT + HOP + run) return [-1, 1]
       if (u < leapAt) {
@@ -323,7 +327,7 @@ function bud(doc: Doc, b: BudTimes, g: Geo, now: number, fx: number[]): { home?:
   const body = cell(doc, 'body.low', -15 * CELL * S, 0, S, STILL, seqs)
   // Hidden until it swells out, then shown; back-row buds a touch dimmer.
   const show = `<set attributeName="visibility" to="visible" begin="${sec(t0)}"/>`
-  doc.out.push(`<g visibility="hidden"${back ? ' opacity="0.78"' : ''}>${show}${hide}<g transform="translate(${n2(slot.x)} ${n2(slot.y)})">${move}<g>${fade}<g>${squash}${body}</g></g></g></g>`)
+  doc.out.push(`<g visibility="hidden" filter="url(#budedge)"${back ? ' opacity="0.78"' : ''}>${show}${hide}<g transform="translate(${n2(slot.x)} ${n2(slot.y)})">${move}<g>${fade}<g>${squash}${body}</g></g></g></g>`)
   return { home }
 }
 
@@ -409,6 +413,9 @@ export function scene(input: SceneInput): Scene {
 
   // The back row of buds stands behind him.
   const homes: number[] = []
+  // A thin rim in the page's colour round each bud, so one walking past
+  // another reads as passing in front of it, not merging into it.
+  if (visible.length) doc.out.push('<filter id="budedge" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="0.3" result="d"/><feFlood flood-color="#151515" flood-opacity="0.85"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>')
   for (const b of visible.filter(b => b.slot >= FRONT)) bud(doc, b, g, now, homes)
 
   // Clawd: his frames, the shake of the strong forms, Kioken's red flush,
