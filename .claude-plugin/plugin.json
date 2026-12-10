@@ -14,6 +14,16 @@
         "smooth",
         "prompt bar"
       ]
+    },
+    "feet": {
+      "type": "string",
+      "title": "How low Clawd stands (smooth)",
+      "description": "on the bar (default): his feet reach down to the message box. raised: the earlier height, about 20 px higher, if your app cuts off his feet.",
+      "default": "on the bar",
+      "options": [
+        "on the bar",
+        "raised"
+      ]
     }
   }
 }

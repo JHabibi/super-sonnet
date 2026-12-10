@@ -74,10 +74,13 @@ const WIDE_COLS = 31 // the box while buds are out
 // rows above and below.
 const PAGE = 'surface-0'
 const PLATE_SIDE = 1
-const PLATE_REACH = 2
-// Rows the pictures drop below the row, into the plate's bottom padding, so
-// Clawd's feet sit on the message box rather than 13 px above it.
-const DROP = 0.7
+const PLATE_REACH = 3
+// Rows the pictures drop below the row, through the plate's bottom padding and
+// the app's space under the band, so Clawd's feet sit on the message box. At
+// 0.7 (13 px) a screenshot from the app still showed about 16 px of page
+// between his feet and the box; "raised" keeps the old drop in case an app
+// build clips the pictures at the band's edge.
+const DROP = { 'on the bar': 1.8, raised: 0.7 } as const
 const WIDE_GRACE = 7_000 // ms the box stays wide after the last agent ends, for the trip home
 const STALE = 30 * 60_000 // ms after which an agent never heard from again is let go
 const live = new Map<string, number>() // agent id, when it started
@@ -155,6 +158,7 @@ export const register: Register = (on, options) => {
   // grey plate painted over (below). "prompt bar": floating on the message
   // box's top edge, his auras the Pixi.js frames cut into squares (sprite.ts).
   const smooth = options.placement !== 'prompt bar'
+  const drop = options.feet === 'raised' ? DROP.raised : DROP['on the bar']
 
   on('session.start', async ($, e, next) => {
     const fromEnv = asLevel(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')) ?? asLevel(await $.env.get('CLAUDE_EFFORT'))
@@ -368,7 +372,7 @@ export const register: Register = (on, options) => {
         <Box position="relative" marginRight={PLATE_SIDE}>
           <Svg source={blank} alt={alt} width={drawn.width} height={drawn.height} />
           {drawn.layers.map((layer, i) => (
-            <Box key={`layer${i}`} position="absolute" top={DROP} left={0}>
+            <Box key={`layer${i}`} position="absolute" top={drop} left={0}>
               <Svg source={layer} alt=" " width={drawn.width} height={drawn.height} />
             </Box>
           ))}
