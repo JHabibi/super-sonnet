@@ -5,6 +5,7 @@
 //   cd lab/pixi-preview && npx esbuild src/bake.ts --bundle --format=iife --outfile=bake.js
 //   node shoot-bake.js /tmp/pixi-bake && cd ../..
 //   python3 -I lab/bake/pixi.py /tmp/pixi-bake lab/bake/pixi.json
+//   python3 -I lab/bake/feather.py lab/bake/pixi.json
 //   bun lab/bake/bake.ts
 //
 // The desktop app draws an Svg as a picture and plays its SMIL, so the mod

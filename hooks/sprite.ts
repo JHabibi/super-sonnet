@@ -2,10 +2,13 @@ import type { ClientModule, RenderElement } from 'claude-code'
 
 import { type Buds, type Look, drawBuds, hidden, isBusy, makeBuds, poseOf, stepBuds, syncAgents } from './buds'
 import { ANIMS, BOX, FRAMES, HEADS } from './clawd-frames'
+import { type BoxSheet, PIXI_BOXES } from './pixi-boxes'
 
 // Clawd beside the prompt: the app's own Clawd animations, with an aura and
 // hair that follow the effort level. Everything is drawn from translucent rectangles
 // measured in fractions of a character cell, so it stays crisp at any zoom.
+// The auras, embers, lightning and power-up bursts are the Pixi.js remake's
+// own frames, cut into rectangles by lab/bake/boxes.py (pixi-boxes.ts).
 
 export type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
 type Props = { level: Level; label: string; ink: string; rows: number; cols: number; center: number; isWorking: boolean; agents?: string[] }
@@ -522,7 +525,11 @@ export const surgeOf = (form: Form, t: number) => (form.pulse ? Math.exp(-fract(
 function drawKiokenBehind(put: Put, form: Form, k: number, cx: number, ground: number, t: number, col = 0.5) {
   const glow = form.flame?.glow ?? '#ff2448'
   const surge = surgeOf(form, t)
-  drawEllipse(put, cx, ground - 9, 19, 21, ground, glow, (0.07 + 0.05 * surge) * k, col * 2)
+  // The wash in three soft steps that thin out well inside the box, so no hard
+  // edge of red shows where the box ends.
+  for (const [rx, ry] of [[14, 17], [11, 14], [8, 11]] as const) {
+    drawEllipse(put, cx, ground - 7, rx, ry, ground, glow, (0.03 + 0.02 * surge) * k, col * 2)
+  }
   if (form.quake) drawEllipse(put, cx, ground, 15 * (1 + 0.15 * surge), 1.4, ground, form.quake, (0.15 + 0.25 * surge) * k, col)
   if (!form.beam) return
   const half = 3 * (1 + 0.6 * surge) * (0.92 + 0.08 * Math.sin(t * 31))
@@ -566,8 +573,46 @@ function drawKiokenDebris(put: Put, form: Form, k: number, cx: number, ground: n
   }
 }
 
+// ---- the Pixi.js frames, as rectangles --------------------------------------
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const B64_AT = new Map([...B64].map((c, i) => [c, i]))
+const sheetRects = new Map<string, Uint8Array>()
+const UP_FRAMES = 18 // the power-up burst, played once as a form arrives
+
+function rects(key: string, sheet: BoxSheet, i: number): Uint8Array {
+  const id = `${key}/${i}`
+  let r = sheetRects.get(id)
+  if (!r) {
+    const s = sheet.frames[i] ?? ''
+    r = new Uint8Array(s.length)
+    for (let j = 0; j < s.length; j++) r[j] = B64_AT.get(s[j] ?? 'A') ?? 0
+    sheetRects.set(id, r)
+  }
+  return r
+}
+
+// One frame of a sheet, at strength k, its anchor at Clawd's feet; faintest
+// rectangles first. False where the form has no such sheet.
+function drawSheet(put: Put, layer: 'behind' | 'front' | 'up', level: Level, i: number, k: number, cx: number, ground: number): boolean {
+  const key = `${layer}.${level}`
+  const sheet = PIXI_BOXES[key]
+  if (!sheet) return false
+  if (k <= 0.01) return true
+  const r = rects(key, sheet, ((i % sheet.frames.length) + sheet.frames.length) % sheet.frames.length)
+  const x0 = cx + sheet.ox
+  const y0 = ground + sheet.oy
+  for (let j = 0; j + 4 < r.length; j += 5) {
+    const c = r[j + 4] ?? 0
+    const a = (sheet.alphas[c] ?? 0) * k
+    if (a < 0.02) continue
+    put(x0 + (r[j] ?? 0) * sheet.cw, y0 + (r[j + 1] ?? 0) * sheet.ch, (r[j + 2] ?? 0) * sheet.cw, (r[j + 3] ?? 0) * sheet.ch, alpha(sheet.colors[c] ?? '#ffffff', a))
+  }
+  return true
+}
+
 function needsFrame(rec: Rec): boolean {
-  return rec.level !== 'low' || rec.n - rec.changedAt <= FADE + 1 || frameAt(rec.n) !== frameAt(rec.n - 1)
+  return rec.level !== 'low' || rec.n - rec.changedAt <= Math.max(FADE, UP_FRAMES) + 1 || frameAt(rec.n) !== frameAt(rec.n - 1)
 }
 
 // Everything a form adds around Clawd, at a strength from 0 to 1.
@@ -623,7 +668,7 @@ const Sprite: ClientModule<Props> = (props, surface) => {
   const rows = surface.rows > 0 ? surface.rows : props.rows
   const W = cols / UC
   const H = rows / UL
-  const out: RenderElement[] = []
+  let out: RenderElement[] = []
   const put: Put = (x, y, w, h, color) => {
     const x0 = Math.max(0, x)
     const y0 = Math.max(0, y)
@@ -664,8 +709,13 @@ const Sprite: ClientModule<Props> = (props, surface) => {
   // With a crowd of buds out, the aura is drawn in wider strips, so the
   // drawing stays within its bounds.
   rec.strip = buds.list.length > 0 ? 0.75 : 0.5
-  if (k < 1) drawBehind(put, was, 1 - k, cx, ground, t, n, rec)
-  drawBehind(put, now, k, cx, ground, t, n, rec)
+  // The aura: the Pixi.js frames, the old one fading as the new one grows.
+  // A form with no frames (Low) draws the box aura, which is nothing.
+  const loop = still ? 0 : n
+  if (k < 1 && !drawSheet(put, 'behind', rec.from, loop, 1 - k, cx, ground)) drawBehind(put, was, 1 - k, cx, ground, t, n, rec)
+  if (!drawSheet(put, 'behind', rec.level, loop, k, cx, ground)) drawBehind(put, now, k, cx, ground, t, n, rec)
+  const back = out
+  out = []
   drawBuds(put, buds, geo, look, still, 'back')
 
   const hairA = was.hair
@@ -694,27 +744,23 @@ const Sprite: ClientModule<Props> = (props, surface) => {
   drawClawd(put, still ? STILL : frameAt(n), mix(was.eye, now.eye, k), rim, hair, left, ground - lift, t, tint, Math.max(redK, flashK), pose.sx, pose.sy)
 
   drawBuds(put, buds, geo, look, still, 'front')
+  const mid = out
+  out = []
   if (!still) {
-    if (k < 1) drawInFront(put, was, 1 - k, cx, ground, t, n)
-    drawInFront(put, now, k, cx, ground, t, n)
+    // Embers, twinkles and lightning; as a form arrives, its power-up burst.
+    if (k < 1 && !drawSheet(put, 'front', rec.from, n, 1 - k, cx, ground)) drawInFront(put, was, 1 - k, cx, ground, t, n)
+    if (!drawSheet(put, 'front', rec.level, n, k, cx, ground)) drawInFront(put, now, k, cx, ground, t, n)
+    if (rec.changedAt >= 0 && since < UP_FRAMES) drawSheet(put, 'up', rec.level, since, 1, cx, ground)
   }
+  const front = out
 
-  // Past the most a drawing may hold, the backmost layers (the softest glow)
-  // give way first.
-  if (out.length > MAX_BOXES) out.splice(0, out.length - MAX_BOXES)
+  // Past the most a drawing may hold, the faintest light gives way first:
+  // the aura keeps about two thirds of what Clawd and the buds leave.
+  const room = Math.max(0, MAX_BOXES - mid.length)
+  const keepBack = Math.min(back.length, Math.max(room - front.length, Math.round(room * 0.66)))
+  const keepFront = Math.min(front.length, room - keepBack)
+  out = [...back.slice(back.length - keepBack), ...mid, ...front.slice(front.length - keepFront)]
 
-  // The effort's name, at his feet and clear of the aura: on his left, or on
-  // his right while buds use the ground on his left.
-  const right = props.center - 4.4
-  const at = isBusy(buds) ? Math.min(cols - props.label.length, props.center + 4) : right - props.label.length
-  out.push(
-    Box({
-      position: 'absolute',
-      left: r2(Math.max(0, at)),
-      top: rows - 1,
-      children: [Text({ color: props.ink, weight: 'bold', children: props.label })],
-    }),
-  )
   // More agents than buds: how many more, past the last one.
   const more = hidden(buds)
   if (more > 0 && !still) {

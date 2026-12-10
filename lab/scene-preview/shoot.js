@@ -8,9 +8,14 @@ const fs = require('fs')
 const { end, draws } = JSON.parse(fs.readFileSync(__dirname + '/draws.json', 'utf8'))
 const [mode, ...rest] = process.argv.slice(2)
 const FPS = 25
-const PAGE = `<!doctype html><html><body style="margin:0;background:#262624;width:640px;height:300px;position:relative;font:13px ui-sans-serif,system-ui">
-<div id="band" style="position:absolute;right:24px;bottom:96px;display:flex;justify-content:flex-end"><div id="stage" style="position:relative"></div></div>
-<div style="position:absolute;left:24px;right:24px;bottom:20px;height:64px;border:1px solid #4a4a46;border-radius:14px;background:#30302e;color:#8b8b85;padding:12px 14px;box-sizing:border-box">Reply to Claude...</div>
+// The desktop page and its band, which the app sets on a grey plate (#212121 on
+// #151515, about 10 px a side and 13 px above and below); the row and an
+// absolute layer behind the pictures paint the page colour over all of it, as
+// hooks/register.tsx asks (a row is about 18 px here), and the pictures drop through the bottom padding and the 16 px
+// under the plate (as a screenshot from the app measured) onto the message box.
+const PAGE = `<!doctype html><html><body style="margin:0;background:#151515;width:640px;height:300px;position:relative;font:13px ui-sans-serif,system-ui">
+<div style="position:absolute;left:24px;right:24px;bottom:100px;background:#212121;border-radius:12px;padding:13px 10px"><div id="band" style="position:relative;display:flex;justify-content:flex-end;background:#151515;margin:0 -10px"><div style="position:absolute;top:-36px;bottom:-36px;left:0;right:0;background:#151515"></div><div id="stage" style="position:relative;margin-right:10px;top:33px"></div></div></div>
+<div style="position:absolute;left:24px;right:24px;bottom:20px;height:64px;border:1px solid #3a3a3a;border-radius:14px;background:#1e1e1e;color:#8b8b85;padding:12px 14px;box-sizing:border-box">Reply to Claude...</div>
 </body></html>`
 
 ;(async () => {

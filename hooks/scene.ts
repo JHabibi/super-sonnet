@@ -63,8 +63,10 @@ const LAND = 0.3
 const IN = 8 / 12 // opening the laptop, at the app's 12 frames a second
 const OUT = 8 / 12
 const HOP = 0.32
-const LEAP = 0.4
-const RUN_SPEED = 19
+const LEAP = 0.4 // the jump home into his side (as buds.ts)
+const RUN_STOP = 7 // Clawd pixels short of his side where the run ends
+const GULP = 0.5 // Clawd's swallow, from the moment the bud is in
+const RUN_SPEED = 19 // Clawd pixels a second, as buds.ts
 export const FRONT = 4
 export const VISIBLE = 6
 export const SETTLED = EMERGE + FLY + LAND
@@ -188,6 +190,24 @@ function sampled(type: 'translate' | 'scale', f: (u: number) => readonly [number
   return `<animateTransform attributeName="transform" type="${type}" values="${values.join(';')}" dur="${sec(dur)}" begin="${sec(begin)}" fill="freeze"/>`
 }
 
+// The run home, as buds.ts steps it: from a walk up to full speed in the
+// first moments. Where it is u seconds in, and how long a distance takes.
+const RUN_DT = 0.01
+function runX(u: number): number {
+  let x = 0
+  for (let t = 0; t < u; t += RUN_DT) x += RUN_SPEED * Math.min(RUN_DT, u - t) * smooth(t / 0.15 + 0.2)
+  return x
+}
+function runTime(dist: number): number {
+  let x = 0
+  let t = 0
+  while (x < dist) {
+    x += RUN_SPEED * RUN_DT * smooth(t / 0.15 + 0.2)
+    t += RUN_DT
+  }
+  return t
+}
+
 // ---- the scene -------------------------------------------------------------------
 
 export type Geo = { W: number; cx: number; ground: number }
@@ -207,7 +227,7 @@ export function homeAt(b: BudTimes, g: Geo): number {
   const slot = slotOf(g, b.slot)
   const side = sideOf(g)
   const start = Math.max(b.t1, b.t0 + SETTLED + IN)
-  return start + OUT + HOP + Math.max(0, slot.x - (side.x - 5)) / RUN_SPEED + LEAP
+  return start + OUT + HOP + runTime(Math.abs(side.x - RUN_STOP - slot.x)) + LEAP
 }
 
 // One bud: its walk out, its work, and (once its agent ended) its walk home.
@@ -258,43 +278,46 @@ function bud(doc: Doc, b: BudTimes, g: Geo, now: number, fx: number[]): { home?:
   let home: number | undefined
   let hide = ''
   if (b.t1 !== undefined && s) {
-    // Home: pack up, hop, run back, and leap into his side.
+    // Home, as buds.ts plays it: pack up, hop round to face him, run back
+    // along the ground with a bob in each step, and leap into his side.
     const start = Math.max(b.t1, b.t0 + SETTLED + IN) - now
     const runFrom = slot.x
-    const runTo = side.x - 5
-    const run = Math.max(0, runFrom - runTo) / RUN_SPEED
-    const total = OUT + HOP + run + LEAP
+    const runTo = side.x - RUN_STOP
+    const dist = Math.abs(runTo - runFrom)
+    const run = runTime(dist)
+    const leapAt = OUT + HOP + run
+    const total = leapAt + LEAP
+    const target = { x: side.x + 2.6, y: side.y + 0.6 }
     const at = (u: number): readonly [number, number] => {
       if (u < OUT) return [slot.x, slot.y]
-      if (u < OUT + HOP) return [slot.x, slot.y - 2.6 * Math.sin((Math.PI * (u - OUT)) / HOP)]
-      if (u < OUT + HOP + run) {
-        const k = (u - OUT - HOP) / Math.max(0.001, run)
-        return [runFrom + (runTo - runFrom) * k, slot.y]
+      if (u < OUT + HOP) return [slot.x, slot.y - 2 * Math.sin((Math.PI * (u - OUT)) / HOP)]
+      if (u < leapAt) {
+        const w = u - OUT - HOP
+        return [runFrom + Math.sign(runTo - runFrom) * Math.min(dist, runX(w)), slot.y - Math.abs(Math.sin(w * 15)) * 0.45]
       }
-      const k = (u - OUT - HOP - run) / LEAP
-      return [runTo + (side.x + 0.4 - runTo) * smooth(k), slot.y + (side.y - slot.y) * k - 5 * Math.sin(Math.PI * k)]
+      const k = (u - leapAt) / LEAP
+      return [runTo + (target.x - runTo) * k, slot.y + (target.y - slot.y) * k - 5 * 4 * k * (1 - k)]
     }
     const sz = (u: number): readonly [number, number] => {
       if (u < OUT) return [1, 1]
       if (u < OUT + HOP) {
         const k = (u - OUT) / HOP
         const sy = k < 0.3 ? 1 - 0.22 * Math.sin((k / 0.3) * Math.PI) : 1.08
-        return [-(2 - sy), sy]
+        return [k < 0.3 ? 2 - sy : -(2 - sy), sy] // turns round as it leaves the ground
       }
-      if (u < OUT + HOP + run) return [-1, 1]
-      const k = (u - OUT - HOP - run) / LEAP
+      if (u < leapAt) return [-1, 1]
+      const k = (u - leapAt) / LEAP
       const shrink = 1 - 0.85 * smooth((k - 0.45) / 0.55)
       return [-0.92 * shrink, 1.1 * shrink]
     }
-    move += sampled('translate', at, total, start)
-    squash += sampled('scale', sz, total, start)
+    move += sampled('translate', at, total, start, 60)
+    squash += sampled('scale', sz, total, start, 60)
     const crab = Array.from({ length: Math.max(1, Math.ceil(run * 12)) }, (_, i) => CRAB[i % CRAB.length] ?? 37)
     const still = Math.max(1, Math.round(HOP * 12))
     const leap = Math.max(1, Math.round(LEAP * 12))
     seqs += frames(s, [...LAPTOP_OUT, ...Array<number>(still).fill(STILL), ...crab, ...Array<number>(leap).fill(STILL)], 1 / 12, start, false)
     home = start + total
     hide = `<set attributeName="visibility" to="hidden" begin="${sec(home)}"/>`
-    // The homecoming: a burst of light where it went in.
     fx.push(home + now)
   }
   const body = cell(doc, 'body.low', -15 * CELL * S, 0, S, STILL, seqs)
@@ -360,6 +383,14 @@ export function scene(input: SceneInput): Scene {
     return cell(d, name, cx, ground, 1, 0, frames(s, Array.from({ length: s.n }, (_, i) => i), 1 / s.fps, loopBegin(s.n / s.fps), true))
   }
 
+  // When each bud on screen gets home (Infinity while it works).
+  const visible = input.buds.filter(b => b.slot >= 0 && b.slot < VISIBLE)
+  const comingHome = visible.map(b => homeAt(b, g)).filter(t => t < Infinity)
+  // The aura swells softly as each one goes in.
+  const flares = comingHome
+    .map(t => `<animateTransform attributeName="transform" type="scale" values="1 1;1.06 1.05;1 1" keyTimes="0;0.35;1" keySplines="0.3 0 0.4 1;0.4 0 0.3 1" calcMode="spline" dur="0.8s" begin="${sec(t - now - 0.05)}" additive="sum"/>`)
+    .join('')
+
   // Behind him: the Pixi.js aura; for a moment after a change, the old one
   // fading as the new one grows.
   const since = input.changedAt === undefined ? Infinity : now - input.changedAt
@@ -369,7 +400,8 @@ export function scene(input: SceneInput): Scene {
     const art = loopOf(d, `pixi.behind.${form}`)
     if (!art) return
     const ease = fade ? `<animate attributeName="opacity" values="${fade === 'in' ? '0;1' : '1;0'}" dur="${sec(FADE)}" begin="${sec(-since)}" fill="freeze"/>` : ''
-    d.out.push(fade ? `<g opacity="${fade === 'in' ? 0 : 1}">${ease}${art}</g>` : art)
+    const flared = flares ? `<g transform="translate(${n2(cx)} ${n2(ground)})"><g>${flares}<g transform="translate(${n2(-cx)} ${n2(-ground)})">${art}</g></g></g>` : art
+    d.out.push(fade ? `<g opacity="${fade === 'in' ? 0 : 1}">${ease}${flared}</g>` : flared)
     auras.push(d)
   }
   if (fading && input.from) aura(input.from, 'out')
@@ -377,11 +409,10 @@ export function scene(input: SceneInput): Scene {
 
   // The back row of buds stands behind him.
   const homes: number[] = []
-  const visible = input.buds.filter(b => b.slot >= 0 && b.slot < VISIBLE)
   for (const b of visible.filter(b => b.slot >= FRONT)) bud(doc, b, g, now, homes)
 
   // Clawd: his frames, the shake of the strong forms, Kioken's red flush,
-  // and a gulp (a squash and a flash) as each bud comes home.
+  // and a soft gulp (a squash and a glow) as each bud comes home.
   const body = sheetOf(`body.${lv}`)
   if (body) {
     const playDur = PLAYLIST.length * TICK
@@ -407,11 +438,11 @@ export function scene(input: SceneInput): Scene {
     // Each bud's homecoming, if it falls in this drawing.
     const gulps: string[] = []
     const flashes: string[] = []
-    const comingHome = visible.map(b => homeAt(b, g)).filter(t => t < Infinity)
     for (const t of comingHome) {
       const b = t - now
-      gulps.push(`<animateTransform attributeName="transform" type="scale" values="1 1;1.14 0.84;0.95 1.06;1 1" keyTimes="0;0.3;0.7;1" dur="0.36s" begin="${sec(b)}" additive="sum"/>`)
-      flashes.push(`<animate attributeName="opacity" values="0;0.6;0" dur="0.3s" begin="${sec(b)}"/>`)
+      // A soft swallow: down a little, up a little, settle.
+      gulps.push(`<animateTransform attributeName="transform" type="scale" values="1 1;1.07 0.93;0.98 1.03;1 1" keyTimes="0;0.3;0.65;1" keySplines="0.3 0 0.4 1;0.4 0 0.4 1;0.4 0 0.3 1" calcMode="spline" dur="${sec(GULP)}" begin="${sec(b - 0.06)}" additive="sum"/>`)
+      flashes.push(`<animate attributeName="opacity" values="0;0.35;0" keyTimes="0;0.3;1" keySplines="0.3 0 0.4 1;0.4 0 0.3 1" calcMode="spline" dur="0.55s" begin="${sec(b - 0.08)}"/>`)
     }
     let flash = ''
     if (flashes.length) {
@@ -429,7 +460,7 @@ export function scene(input: SceneInput): Scene {
     }
     const lit = rim ? ' filter="url(#rim)"' : ''
     doc.out.push(
-      `<g>${jitter}<g transform="translate(${n2(cx)} ${n2(ground)})"><g>${gulps.join('')}<g transform="translate(${n2(-cx)} ${n2(-ground)})"><g${lit}>${inner}</g>${flash}</g></g></g></g>`,
+      `<g>${jitter}<g><g transform="translate(${n2(cx)} ${n2(ground)})"><g>${gulps.join('')}<g transform="translate(${n2(-cx)} ${n2(-ground)})"><g${lit}>${inner}</g>${flash}</g></g></g></g></g>`,
     )
   }
 
@@ -444,22 +475,12 @@ export function scene(input: SceneInput): Scene {
   }
   for (const b of visible.filter(b => b.slot < FRONT)) bud(doc, b, g, now, homes)
 
-  // The effects: a puff of smoke as each bud swells out, a spark as it gets home.
+  // The effects: a puff of smoke as each bud swells out.
   const side = sideOf(g)
   for (const b of visible) {
     if (now - b.t0 < 2) fxDoc.out.push(effect(fxDoc, 'fx.poof', side.x - 1, side.y + 2.4, b.t0 - now))
   }
-  for (const t of homes) {
-    if (t - now > -1) fxDoc.out.push(effect(fxDoc, lv === 'ultra' ? 'fx.spark.ultra' : 'fx.spark', side.x + 0.5, side.y + 1.6, t - now, true))
-  }
-
-  // The effort's name at his feet, on his left, or on his right while buds
-  // use the ground on his left; and how many agents run past those drawn.
-  const busy = visible.length > 0
-  const tx = busy ? Math.min(W - input.label.length * 2.1, cx + 6) : cx - 6
-  doc.out.push(
-    `<text x="${n2(tx)}" y="${n2(ground - 0.6)}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="4.2" fill="${input.ink}"${busy ? '' : ' text-anchor="end"'}>${esc(input.label)}</text>`,
-  )
+  // How many agents run past the buds drawn. (No effort label: Clawd alone.)
   if (input.more > 0) {
     doc.out.push(
       `<text x="1" y="${n2(ground - 0.6)}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="4.2" fill="${input.ink}">+${input.more}</text>`,
