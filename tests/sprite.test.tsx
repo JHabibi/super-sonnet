@@ -59,10 +59,11 @@ test('subagents bud out beside Clawd in a wider box', async ($, on) => {
   const value: Record<string, unknown> = { level: 'ultra', kioken: true, agents, wide: true }
   on('state.get', (_$, e) => ({ value: { value: value[e.key] ?? false, version: 1 } }))
   const ui = await $.ui.mount({ ...CELL, surface: 'desktop' })
-  // Long enough for all six buds to land; the other three wait their turn.
+  // Long enough for all six buds to land; the other three wait their turn,
+  // with no count drawn.
   await ui.advance(6000)
   const texts = await ui.findAll({ type: 'Text', in: 'clawd' })
-  expect(texts.map(t => t.text)).toEqual(['+3'])
+  expect(texts).toEqual([])
   await ui.unmount()
 })
 
