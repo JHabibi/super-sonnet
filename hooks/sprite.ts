@@ -1,6 +1,6 @@
 import type { ClientModule, RenderElement } from 'claude-code'
 
-import { type Buds, type Look, drawBuds, hidden, isBusy, makeBuds, poseOf, stepBuds, syncAgents } from './buds'
+import { type Buds, type Look, drawBuds, isBusy, makeBuds, poseOf, stepBuds, syncAgents } from './buds'
 import { ANIMS, BOX, FRAMES, HEADS } from './clawd-frames'
 import { type BoxSheet, PIXI_BOXES } from './pixi-boxes'
 
@@ -22,7 +22,7 @@ const HALF = TICK / 2 // ms per half frame, while buds are out
 // The most boxes one drawing holds: a surface module's tree is cut off at
 // 100,000 characters, about 750 of these.
 const MAX_BOXES = 680
-const UC = 0.42 // one Clawd pixel, in columns
+const UC = 0.336 // one Clawd pixel, in columns (80% of the 0.42 he had up to 1.5.0)
 const UL = UC / 2 // one Clawd pixel, in rows
 const FADE = 9 // frames one form takes to give way to the next
 const CELL = 0.5 // one cell of the app's frames, in Clawd pixels
@@ -761,11 +761,8 @@ const Sprite: ClientModule<Props> = (props, surface) => {
   const keepFront = Math.min(front.length, room - keepBack)
   out = [...back.slice(back.length - keepBack), ...mid, ...front.slice(front.length - keepFront)]
 
-  // More agents than buds: how many more, past the last one.
-  const more = hidden(buds)
-  if (more > 0 && !still) {
-    out.push(Box({ position: 'absolute', left: r2(Math.max(0, (cx - 54) * UC)), top: rows - 1, children: [Text({ color: props.ink, children: `+${more}` })] }))
-  }
+  // More agents than buds: the extra ones wait their turn, unseen, and step
+  // out as buds go home. No count is drawn.
 
   return Box({ width: cols, height: rows, children: out })
 }

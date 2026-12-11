@@ -6,7 +6,7 @@ type El = { k: 'box' | 'text'; p: any }
 const elements = { Box: (p: any): El => ({ k: 'box', p }), Text: (p: any): El => ({ k: 'text', p }) }
 const LABEL: Record<string, string> = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH', xhigh: 'EXTRA', max: 'MAX', ultra: 'ULTRA' }
 const INK: Record<string, string> = { low: '#8c8c8c', medium: '#e9cf7a', high: '#ffc81a', xhigh: '#ffc81a', max: '#39beff', ultra: '#ff3355' }
-const ROWS = 10, COLS = 17, CENTER = 9, WIDE = 31
+const ROWS = 8, COLS = 14, CENTER = 7, WIDE = 25
 
 ;(window as any).setup = (cw: number) => {
   let tick: (() => void) | undefined
@@ -31,11 +31,6 @@ const ROWS = 10, COLS = 17, CENTER = 9, WIDE = 31
     chars = JSON.stringify(root).length
     ctx.clearRect(0, 0, cv.width, cv.height)
     const ox = (WIDE - cols) * cw
-    // The region the sprite may draw in, faintly, so a widening shows.
-    ctx.strokeStyle = '#ffffff14'
-    ctx.setLineDash([6, 6])
-    ctx.strokeRect(ox + 0.5, 0.5, cols * cw - 1, ROWS * rh - 1)
-    ctx.setLineDash([])
     for (const c of root.p.children as El[]) {
       const p = c.p
       if (p.backgroundColor) {

@@ -2,7 +2,6 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Level } from '../types'
-import { type BudTimes, moreOf, scene, track } from './scene'
 
 const LEVELS: readonly Level[] = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 const LABEL: Record<Level, string> = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH', xhigh: 'EXTRA', max: 'MAX', ultra: 'ULTRA' }
@@ -64,23 +63,11 @@ async function readUltracode($: EngineInterface): Promise<void> {
 const MAX_AGENTS = 16
 // Clawd's box on the prompt bar, in cells: the sprite's width and height,
 // where he stands in it, and how far left of the prompt's right edge.
-const COLS = 17
-const ROWS = 10
-const CENTER = 9
+const COLS = 14
+const ROWS = 8
+const CENTER = 7
 const STAND = 12
-const WIDE_COLS = 31 // the box while buds are out
-// The page behind the chat, as the theme names it, and how far the band's
-// row reaches past the desktop's grey plate to cover it: cells at each side,
-// rows above and below.
-const PAGE = 'surface-0'
-const PLATE_SIDE = 1
-const PLATE_REACH = 3
-// Rows the pictures drop below the row, through the plate's bottom padding and
-// the app's space under the band, so Clawd's feet sit on the message box. At
-// 0.7 (13 px) a screenshot from the app still showed about 16 px of page
-// between his feet and the box; "raised" keeps the old drop in case an app
-// build clips the pictures at the band's edge.
-const DROP = { 'on the bar': 1.8, raised: 0.7 } as const
+const WIDE_COLS = 25 // the box while buds are out
 const WIDE_GRACE = 7_000 // ms the box stays wide after the last agent ends, for the trip home
 const STALE = 30 * 60_000 // ms after which an agent never heard from again is let go
 const live = new Map<string, number>() // agent id, when it started
@@ -152,14 +139,7 @@ async function sync($: EngineInterface): Promise<void> {
   if ((await read($, level)) !== picked) await update($, level, () => picked)
 }
 
-export const register: Register = (on, options) => {
-  // Where Clawd stands in the desktop app. "smooth" (the default): the
-  // Pixi.js pictures in the band just above the message box, with the app's
-  // grey plate painted over (below). "prompt bar": floating on the message
-  // box's top edge, his auras the Pixi.js frames cut into squares (sprite.ts).
-  const smooth = options.placement !== 'prompt bar'
-  const drop = options.feet === 'raised' ? DROP.raised : DROP['on the bar']
-
+export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const fromEnv = asLevel(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')) ?? asLevel(await $.env.get('CLAUDE_EFFORT'))
     if (fromEnv) await update($, level, () => fromEnv)
@@ -288,7 +268,6 @@ export const register: Register = (on, options) => {
 
       return e.props.maxColumns < label.length ? next(e) : <Text color={INK[now]}>{label}</Text>
     }
-    if (smooth) return next(e)
 
     const rows = Math.min(ROWS, e.props.floatRows)
     if (rows < 3) return next(e)
@@ -319,63 +298,6 @@ export const register: Register = (on, options) => {
             width={cols}
             height={rows}
           />
-        </Box>
-      </Box>
-    )
-  })
-
-  // With placement "smooth": Clawd as an animated picture above the message
-  // box, its frames and pixelfx effects baked in (scene.ts), drawn again as
-  // his form changes or a subagent starts or ends.
-  let buds: BudTimes[] = []
-  let shown: Level | undefined
-  let from: Level | undefined
-  let changedAt: number | undefined
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!smooth || e.surface !== 'desktop' || e.props.hasSurvey) return next(e)
-    const now = (await $.clock.now()) / 1000
-    const form = formOf(await read($, level), await read($, kioken))
-    if (form !== shown) {
-      from = shown
-      shown = form
-      changedAt = from === undefined ? undefined : now
-    }
-    buds = track(buds, await read($, agents), now)
-    const drawn = scene({
-      level: form,
-      isWorking: e.props.isWorking,
-      now,
-      buds,
-      more: moreOf(buds),
-      wide: (await read($, wide)) || buds.length > 0,
-      label: LABEL[form],
-      ink: INK[form],
-      from,
-      changedAt,
-    })
-    const { Box, Svg } = $.ui.resolve(e)
-    const alt = `Clawd, ${LABEL[form].toLowerCase()} effort`
-
-    // The desktop app wraps every mod's band row in a grey plate (padding about
-    // 10 px a side, 13 px above and below) that no prop turns off yet
-    // (anthropics/claude-code#99424). Habibi's workaround from that issue:
-    // marginX={-1} with no width stretches the row over the plate's sides, and
-    // an absolute layer reaching two rows past the top and bottom paints the
-    // page's colour over the rest, so the plate is gone. An absolute layer
-    // paints over what flows, so the pictures sit in absolute boxes after it,
-    // and a blank picture of their size in the flow keeps the row's height.
-    // This leans on behaviour the app does not promise; an update can undo it.
-    const blank = `<svg xmlns="http://www.w3.org/2000/svg" width="${drawn.width}" height="${drawn.height}"/>`
-    return (
-      <Box marginX={-PLATE_SIDE} flexDirection="row" justifyContent="flex-end" backgroundColor={PAGE}>
-        <Box position="absolute" top={-PLATE_REACH} bottom={-PLATE_REACH} left={0} right={0} backgroundColor={PAGE} />
-        <Box position="relative" marginRight={PLATE_SIDE}>
-          <Svg source={blank} alt={alt} width={drawn.width} height={drawn.height} />
-          {drawn.layers.map((layer, i) => (
-            <Box key={`layer${i}`} position="absolute" top={drop} left={0}>
-              <Svg source={layer} alt=" " width={drawn.width} height={drawn.height} />
-            </Box>
-          ))}
         </Box>
       </Box>
     )

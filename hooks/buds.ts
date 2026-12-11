@@ -15,7 +15,7 @@ export type Put = (x: number, y: number, w: number, h: number, color: string) =>
 export type Pose = { dx: number; sx: number; sy: number; flash: number }
 export type Look = { tone: string; lit: number }
 
-type State = 'queued' | 'emerge' | 'fly' | 'land' | 'work' | 'pack' | 'hop' | 'run' | 'leap' | 'gone'
+type State = 'queued' | 'emerge' | 'fly' | 'land' | 'work' | 'pack' | 'run' | 'leap' | 'gone'
 type Bud = {
   id: string
   state: State
@@ -58,11 +58,10 @@ const CRAB = [37, 38, 39, 40, 41, 42, 43, 44]
 const INK = ['', '#d97757', '#be694d', '#141413', '#8b8b8b', '#d97757']
 
 // Timings, in seconds.
-const EMERGE = 0.55
-const FLY = 0.6
-const LAND = 0.3
-const HOP = 0.32
-const LEAP = 0.4
+const EMERGE = 0.45 // it pops out of his side, on the ground
+const SCOOT_SPEED = 16 // Clawd pixels a second, crab-walking out to its spot
+const LAND = 0.25
+const FOLD = 0.38 // folding back into his side
 const SPAWN_GAP = 0.32 // a parallel launch reads as a quick volley
 const LEAP_GAP = 0.2
 const RUN_SPEED = 19 // Clawd pixels a second
@@ -219,7 +218,7 @@ function tick(w: Buds, t: number, g: Geo, look: Look) {
   if (next && t >= w.nextSpawnAt && staying.length < VISIBLE) {
     set(next, 'emerge', t)
     next.x = side.x
-    next.y = side.y
+    next.y = g.ground
     w.nextSpawnAt = t + SPAWN_GAP
   }
 
@@ -227,29 +226,31 @@ function tick(w: Buds, t: number, g: Geo, look: Look) {
     const u = t - b.at
     switch (b.state) {
       case 'emerge': {
-        // It swells out of his arm, pushing a little further left as it grows.
+        // It swells out of his side with its feet on the ground, pushing out
+        // to his left as it grows, and pops free.
         const k = u / EMERGE
-        b.x = side.x - 2.2 * smooth(k)
-        b.y = side.y + 1.6 * smooth(k)
+        b.x = side.x - 0.5 - 3.4 * smooth(k)
+        b.y = g.ground
         if (k >= 1) {
           set(b, 'fly', t)
           b.fromX = b.x
           b.fromY = b.y
           w.kicks.push({ at: t, kind: 'spit' })
-          if (!effect(w, 'poof', b.x + 0.8, b.y + 1.2, 0.11, 4, undefined)) sparks(w, b.x + 0.8, b.y - 1.6, 9, spark, 9)
+          if (!effect(w, 'poof', b.x + 1.6, b.y - 1, 0.11, 4, undefined)) sparks(w, b.x + 1.6, b.y - 2, 6, spark, 7)
         }
         break
       }
       case 'fly': {
-        const k = clamp(u / FLY, 0, 1)
-        b.x = b.fromX + (b.toX - b.fromX) * easeOutCubic(k * 0.35 + k * 0.65 * k)
-        const arc = 5.5 + Math.abs(b.toX - b.fromX) * 0.14
-        b.y = b.fromY + (b.toY - b.fromY) * k - arc * 4 * k * (1 - k)
+        // Then it scuttles out to its spot along the ground.
+        const dur = Math.max(0.25, Math.abs(b.toX - b.fromX) / SCOOT_SPEED)
+        const k = clamp(u / dur, 0, 1)
+        b.x = b.fromX + (b.toX - b.fromX) * smooth(k * 0.85 + 0.15 * k * k)
+        b.y = b.fromY + (b.toY - b.fromY) * smooth(k) - Math.abs(Math.sin(u * 15)) * 0.35 * Math.min(1, (1 - k) * 8)
         if (k >= 1) {
           set(b, 'land', t)
           b.x = b.toX
           b.y = b.toY
-          dust(w, b.x, b.y, 8)
+          dust(w, b.x, b.y, 4)
         }
         break
       }
@@ -261,20 +262,15 @@ function tick(w: Buds, t: number, g: Geo, look: Look) {
         if (b.done && u > 0.7) set(b, 'pack', t)
         break
       case 'pack':
-        if (u >= LAPTOP_OUT.length / FPS) set(b, 'hop', t)
-        break
-      case 'hop':
-        b.y = b.toY - 2 * Math.sin(Math.PI * clamp(u / HOP, 0, 1))
-        if (u >= HOP) {
-          set(b, 'run', t)
-          b.y = b.toY
-        }
+        if (u >= LAPTOP_OUT.length / FPS) set(b, 'run', t)
         break
       case 'run': {
-        // Home along the ground, then a leap when it is close and its turn.
-        const stop = side.x - 7
-        b.x = Math.min(stop, b.x + RUN_SPEED * dt * smooth(u / 0.15 + 0.2))
-        b.y = b.toY - Math.abs(Math.sin(u * 15)) * 0.45
+        // Home along the ground to where it came out, then it folds back in.
+        const stop = side.x - 3.9
+        const near = clamp((stop - b.x) / 3, 0.25, 1) // slows as it arrives
+        b.x = Math.min(stop, b.x + RUN_SPEED * dt * smooth(u / 0.15 + 0.2) * near)
+        const ground = b.toY + (g.ground - b.toY) * smooth(u / 0.3)
+        b.y = ground - Math.abs(Math.sin(u * 15)) * 0.35 * near
         if (b.x >= stop && t >= w.nextLeapAt) {
           set(b, 'leap', t)
           b.fromX = b.x
@@ -284,17 +280,13 @@ function tick(w: Buds, t: number, g: Geo, look: Look) {
         break
       }
       case 'leap': {
-        const k = clamp(u / LEAP, 0, 1)
-        const tx = side.x + 2.6
-        const ty = side.y + 0.6
-        b.x = b.fromX + (tx - b.fromX) * k
-        b.y = b.fromY + (ty - b.fromY) * k - 5 * 4 * k * (1 - k)
+        // It slides into his side, squeezing thin and small as it goes in.
+        const k = clamp(u / FOLD, 0, 1)
+        b.x = b.fromX + (side.x - 0.3 - b.fromX) * smooth(k)
+        b.y = g.ground
         if (k >= 1) {
           set(b, 'gone', t)
-          // The end: he gulps, a ring goes out and sparks fly.
           w.kicks.push({ at: t, kind: 'gulp' })
-          effect(w, 'hitSpark', side.x + 0.5, side.y + 1, 0.3, 3, look.tone, true)
-          sparks(w, side.x + 1, side.y, 8, spark, 11)
         }
         break
       }
@@ -424,26 +416,21 @@ export function drawBuds(put: Put, w: Buds, g: Geo, look: Look, still: boolean, 
     switch (b.state) {
       case 'emerge': {
         const k = u / EMERGE
-        size = S * easeOutBack(k)
-        sy = 1 + 0.1 * Math.sin(k * 10) * (1 - k)
+        size = S * Math.max(0.05, easeOutBack(k))
+        sy = 1 + 0.12 * Math.sin(k * 10) * (1 - k)
         sx = 2 - sy
         // The bridge of body between them thins and snaps.
-        const th = 1.5 * (1 - smooth((k - 0.5) / 0.45))
-        if (th > 0.08) put(b.x + 0.6, side.y - 1.7 - th / 2, side.x + 1.4 - (b.x + 0.6), th, base[1] ?? '')
+        const th = 1.4 * (1 - smooth((k - 0.55) / 0.4))
+        if (th > 0.08) put(b.x + 1, g.ground - 2.4 - th / 2, side.x + 1 - (b.x + 1), th, base[1] ?? '')
         break
       }
       case 'fly': {
-        const k = clamp(u / FLY, 0, 1)
-        // A spin about its upright axis as it sails over, like a tossed coin,
-        // stretched along the arc and square again to land.
-        const turn = Math.cos(smooth(k) * Math.PI * 2)
-        sx = Math.sign(turn || 1) * Math.max(0.12, Math.abs(turn)) * 0.94
-        sy = 1.06
+        frame = CRAB[age % CRAB.length] ?? 0
         break
       }
       case 'land': {
         const k = u / LAND
-        sy = 1 - 0.3 * Math.exp(-k * 4) * Math.cos(k * 10)
+        sy = 1 - 0.12 * Math.exp(-k * 4) * Math.cos(k * 10)
         sx = 2 - sy
         break
       }
@@ -456,20 +443,14 @@ export function drawBuds(put: Put, w: Buds, g: Geo, look: Look, still: boolean, 
       case 'pack':
         frame = LAPTOP_OUT[Math.min(LAPTOP_OUT.length - 1, Math.floor(u * FPS))] ?? 0
         break
-      case 'hop': {
-        const k = u / HOP
-        sy = k < 0.3 ? 1 - 0.22 * Math.sin((k / 0.3) * Math.PI) : 1.08
-        sx = 2 - sy
-        break
-      }
       case 'run':
         frame = CRAB[age % CRAB.length] ?? 0
         break
       case 'leap': {
-        const k = clamp(u / LEAP, 0, 1)
-        size = S * (1 - 0.85 * smooth((k - 0.45) / 0.55))
-        sy = 1.1
-        sx = 0.92
+        const k = clamp(u / FOLD, 0, 1)
+        size = S * (1 - 0.9 * smooth((k - 0.2) / 0.8))
+        sx = 1 - 0.35 * smooth(k)
+        sy = 1 + 0.12 * Math.sin(Math.PI * k)
         break
       }
     }

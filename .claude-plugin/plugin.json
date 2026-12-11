@@ -1,29 +1,7 @@
 {
   "name": "super-sonnet",
-  "version": "1.4.0",
+  "version": "1.5.2",
   "description": "Clawd stands on the chat bar and powers up through Super Saiyan forms as the effort level rises, goes Kaioken for UltraCode, and buds off a little Clawd for each subagent",
   "types": "./types/index.d.ts",
-  "license": "MIT",
-  "userConfig": {
-    "placement": {
-      "type": "string",
-      "title": "Where Clawd stands",
-      "description": "smooth (default): the Pixi.js animations as pictures just above the message box, with the desktop app's grey plate painted over. prompt bar: on the message box, the same frames cut into squares.",
-      "default": "smooth",
-      "options": [
-        "smooth",
-        "prompt bar"
-      ]
-    },
-    "feet": {
-      "type": "string",
-      "title": "How low Clawd stands (smooth)",
-      "description": "on the bar (default): his feet reach down to the message box. raised: the earlier height, about 20 px higher, if your app cuts off his feet.",
-      "default": "on the bar",
-      "options": [
-        "on the bar",
-        "raised"
-      ]
-    }
-  }
+  "license": "MIT"
 }
