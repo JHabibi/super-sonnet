@@ -63,11 +63,11 @@ async function readUltracode($: EngineInterface): Promise<void> {
 const MAX_AGENTS = 16
 // Clawd's box on the prompt bar, in cells: the sprite's width and height,
 // where he stands in it, and how far left of the prompt's right edge.
-const COLS = 17
-const ROWS = 10
-const CENTER = 9
+const COLS = 14
+const ROWS = 8
+const CENTER = 7
 const STAND = 12
-const WIDE_COLS = 31 // the box while buds are out
+const WIDE_COLS = 25 // the box while buds are out
 const WIDE_GRACE = 7_000 // ms the box stays wide after the last agent ends, for the trip home
 const STALE = 30 * 60_000 // ms after which an agent never heard from again is let go
 const live = new Map<string, number>() // agent id, when it started

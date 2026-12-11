@@ -22,7 +22,7 @@ const HALF = TICK / 2 // ms per half frame, while buds are out
 // The most boxes one drawing holds: a surface module's tree is cut off at
 // 100,000 characters, about 750 of these.
 const MAX_BOXES = 680
-const UC = 0.42 // one Clawd pixel, in columns
+const UC = 0.336 // one Clawd pixel, in columns (80% of the 0.42 he had up to 1.5.0)
 const UL = UC / 2 // one Clawd pixel, in rows
 const FADE = 9 // frames one form takes to give way to the next
 const CELL = 0.5 // one cell of the app's frames, in Clawd pixels
